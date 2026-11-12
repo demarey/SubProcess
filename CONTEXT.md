@@ -55,3 +55,7 @@ _Avoid_: Watcher, scheduler, event loop
 **Shim**:
 The C library that performs the operating-system calls on behalf of the image.
 _Avoid_: Plugin, native library, wrapper
+
+**Process Backend**:
+What the image asks to spawn a **Child Process** and to reach it afterwards. In a running image it is the **Shim**; in tests it is a scripted stand-in.
+_Avoid_: Shim (for the role), driver, system

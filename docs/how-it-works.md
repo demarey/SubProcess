@@ -26,13 +26,13 @@ then done in Pharo, with ordinary monitors, and suspends only the Pharo Process 
 ```
  Pharo image                                              operating system
 ┌──────────────────────────────────────────────┐
-│ SPCommand ──spawn──▶ SPSystem                 │
+│ SPCommand ──spawn──▶ SPSpawner                │
 │                        │ creates              │
 │                        ▼                      │
 │ your code ◀──wait── SPChildProcess ◀─service─ SPPoller (one Pharo Process)
 │                        │  stdin / stdout / stderr          │
 │                        ▼                                   ▼
-│                     SPLibrary  ── UFFI, same thread ──▶ subprocess_shim ──▶ pipes, child
+│                     SubProcessLibrary  ── UFFI, same thread ──▶ subprocess_shim ──▶ pipes, child
 └──────────────────────────────────────────────┘
 ```
 
@@ -83,7 +83,7 @@ image also carries three rules that nothing in C enforces any more
 
 Each rule has one owner. `SPChildProcess` already knows whether it has seen the exit, and asks or
 signals only before. A stream object closes its own identifier and forgets it in the same step.
-`SPLibrary` keeps polling the processes that were released while running. The fake shim used in the
+`SubProcessLibrary` keeps polling the processes that were released while running. The fake backend used in the
 unit tests signals an error when any of the three is broken, so every unit test checks them.
 
 ## Spawning on macOS and Linux
@@ -113,7 +113,7 @@ is delivered exactly once and its pid is free for reuse. The Shim does not remem
 `SPChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
 
 A child released while still running would become a zombie when it ends, since nobody waits for it.
-`SPLibrary` therefore keeps the process identifiers of released children and polls them on every later
+`SubProcessLibrary` therefore keeps the process identifiers of released children and polls them on every later
 spawn or release, dropping the ones that have ended.
 
 ### Broken pipes
@@ -146,7 +146,7 @@ code.
     A write in flight needs memory that outlives the call and never moves: the operating system
     writes its progress there. This is the one piece of state a stateless shim cannot avoid, so the
     caller provides it: `sp_write_state_size()` bytes per stdin stream (about 64 KiB on Windows, 0
-    elsewhere), allocated by `SPLibrary` outside the Pharo heap and freed when stdin is closed.
+    elsewhere), allocated by `SubProcessLibrary` outside the Pharo heap and freed when stdin is closed.
 
 Windows has no signals: `sp_terminate` and `sp_kill` both call `TerminateProcess`, `sp_signal` fails,
 and an Exit Status never has a terminating signal. A child is created without a console window unless
@@ -156,12 +156,12 @@ and an Exit Status never has a terminating signal. A child is created without a 
 
 ### One call path
 
-`SPCommand>>spawn` asks an `SPSystem`, which holds the three things spawning needs: the Shim
-(`SPLibrary`), the Poller, and the environment variables of the image. The system asks the Shim to
-spawn, builds an `SPChildProcess` from the identifiers it answers, and hands that to the Poller.
+`SPCommand>>spawn` asks an `SPSpawner`, which holds the three things spawning needs: a process
+backend (`SubProcessLibrary`), the Poller, and the environment variables of the image. The spawner
+asks the backend to spawn, builds an `SPChildProcess` from the identifiers it answers, and hands that to the Poller.
 
-`SPLibrary` is the only class that knows the C functions. Everything else talks to "a shim" through
-twelve messages, each taking the identifier it acts on:
+`SubProcessLibrary` is the only class that knows the C functions of the Shim. Everything else talks
+to "a process backend" through twelve messages, each taking the identifier it acts on:
 
 | Message | Answers |
 |---|---|
@@ -174,10 +174,10 @@ twelve messages, each taking the identifier it acts on:
 | `terminate:`, `kill:`, `signal:to:` a process | — |
 | `pidOf:` a process | its pid |
 | `forget:` a process | gives the identifier back, after its exit was reported |
-| `release:` a process | gives up one that may still run; the Shim object keeps polling it |
+| `release:` a process | gives up one that may still run; the backend keeps polling it |
 
-That is the seam the unit tests use: `SPFakeShim` answers the same messages with scripted children.
-The identifiers are opaque to everything but the shim: integers from `SPLibrary`, objects of its own
+That is the seam the unit tests use: `SPFakeBackend` answers the same messages with scripted children.
+The identifiers are opaque to everything but the backend: integers from `SubProcessLibrary`, objects of its own
 from the fake.
 
 ### What the Poller does
@@ -247,16 +247,16 @@ that case, so such a mistake fails at once instead of hanging.
 The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
 nobody waits for a condition.
 
-The monitor of a child does not cover what all children share: `SPLibrary` keeps one error holder,
-one read buffer, the list of released processes and the table of write memory. Each of its shim
+The monitor of a child does not cover what all children share: `SubProcessLibrary` keeps one error holder,
+one read buffer, the list of released processes and the table of write memory. Each of its process backend
 messages therefore runs inside one mutex of its own, so that the Poller cannot slip in between a
 call to the Shim and the reading of its outcome.
 
 The places the Shim writes its answers to (the error code, the three answers of an exit poll, the
-bytes read) are kept by `SPLibrary` and reused for every call; the mutex makes that safe. A fresh one
+bytes read) are kept by `SubProcessLibrary` and reused for every call; the mutex makes that safe. A fresh one
 per call was measured about a third slower, because a byte array handed to C gets pinned. One per
 child was rejected: no faster, and it would lean on the child's monitor and put an FFI detail in the
-domain objects. The class comment of `SPLibrary` records this.
+domain objects. The class comment of `SubProcessLibrary` records this.
 
 An error while servicing one child does not stop the Poller. That child is given up: the image
 detaches from it without touching the Shim again, and the reason is kept in the message of the
@@ -273,18 +273,18 @@ Where collected bytes go is a strategy object: an `SPCollectingSink` keeps them 
 ### Saving and restarting the image
 
 Identifiers are only valid in the VM process that spawned the child. After the image
-is saved and started again they mean nothing, or worse, something else. `SPSystem` is registered with the session manager; at image start it tells
+is saved and started again they mean nothing, or worse, something else. `SPSpawner` is registered with the session manager; at image start it tells
 every child of the old session to forget its identifiers *without calling the Shim*, drops the default
-system, and has `SPLibrary` forget the released children it was still polling and its write memory. Those children answer `SPInvalidHandle`; new spawns work normally.
+spawner, and has `SubProcessLibrary` forget the released children it was still polling and its write memory. Those children answer `SPInvalidHandle`; new spawns work normally.
 
 ### Who owns which memory
 
 | Memory | Owner | Lifetime |
 |---|---|---|
 | program, argument and environment strings | `SPSpawnArguments`, C heap | freed right after `sp_spawn` returns |
-| read buffer (64 KiB) | `SPLibrary`, Pharo heap | reused; bytes are copied out after each read |
+| read buffer (64 KiB) | `SubProcessLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
-| write state (Windows only) | `SPLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
+| write state (Windows only) | `SubProcessLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
 | process identifier | `SPChildProcess` | until the child completes or is released |
 | stream identifiers | `SPChildInput`, `SPChildOutput` | until the stream is closed |
 

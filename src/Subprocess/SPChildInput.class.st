@@ -107,53 +107,53 @@ SPChildInput >> refuseIfUnwritable [
 ]
 
 { #category : 'private' }
-SPChildInput >> closeNowOn: aShim [
+SPChildInput >> closeNowOn: aProcessBackend [
 
-	stream ifNotNil: [ aShim closeNow: stream ].
+	stream ifNotNil: [ aProcessBackend closeNow: stream ].
 	stream := nil.
 	closed := true
 ]
 
 { #category : 'private' }
-SPChildInput >> closeOn: aShim [
+SPChildInput >> closeOn: aProcessBackend [
 	"Answer whether I am closed now: the Shim may still be delivering what it accepted, and then wants to be asked again"
 
-	closed := aShim close: stream.
+	closed := aProcessBackend close: stream.
 	closed ifTrue: [ stream := nil ].
 	^ closed
 ]
 
 { #category : 'servicing' }
-SPChildInput >> flushTo: aShim [
+SPChildInput >> flushTo: aProcessBackend [
 	"Sent by the Poller. Answer whether anything happened."
 
 	^ monitor critical: [
 		  | progressed |
-		  progressed := self hasWork and: [ self sendTo: aShim ].
+		  progressed := self hasWork and: [ self sendTo: aProcessBackend ].
 		  progressed ifTrue: [ monitor signalAll ].
 		  progressed ]
 ]
 
 { #category : 'servicing' }
-SPChildInput >> releaseFrom: aShim [
+SPChildInput >> releaseFrom: aProcessBackend [
 	"Nothing more will be written: close my stream, if it is still open"
 
 	monitor critical: [
-		self closeNowOn: aShim.
+		self closeNowOn: aProcessBackend.
 		self stopAccepting ]
 ]
 
 { #category : 'private' }
-SPChildInput >> sendTo: aShim [
+SPChildInput >> sendTo: aProcessBackend [
 	"Answer whether anything happened"
 
 	| accepted |
-	self hasUnsent ifFalse: [ ^ self closeOn: aShim ].
-	accepted := [ aShim write: unsent startingAt: sentCount + 1 to: stream ]
+	self hasUnsent ifFalse: [ ^ self closeOn: aProcessBackend ].
+	accepted := [ aProcessBackend write: unsent startingAt: sentCount + 1 to: stream ]
 		            on: SPBrokenPipe
 		            do: [ :broken |
 			            self breakBecause: broken messageText.
-			            self closeNowOn: aShim.
+			            self closeNowOn: aProcessBackend.
 			            ^ true ].
 	sentCount := sentCount + accepted.
 	^ accepted > 0

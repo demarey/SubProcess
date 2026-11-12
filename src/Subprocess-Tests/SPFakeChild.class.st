@@ -1,5 +1,5 @@
 "
-I am a scripted Child Process handed out by SPFakeShim. Tests tell me what to write to my output Streams, how much stdin I accept and when I end.
+I am a scripted Child Process handed out by SPFakeBackend. Tests tell me what to write to my output Streams, how much stdin I accept and when I end.
 
 I signal an error when I am used in a way the real Shim forbids: asked for my exit after I reported it, signalled or forgotten at the wrong time, or when one of my Streams is used after it was closed.
 "
@@ -34,7 +34,7 @@ SPFakeChild class >> command: aCommand environment: anEnvironment [
 	^ self new setCommand: aCommand environment: anEnvironment
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> accept: bytes [
 	"Answer how many bytes I took; 0 means: not now"
 
@@ -123,7 +123,7 @@ SPFakeChild >> isReleased [
 	^ released or: [ forgotten ]
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> pid [
 
 	^ 4242
@@ -136,7 +136,7 @@ SPFakeChild >> postponeClosingStdin: aNumberOfTimes [
 	postponedCloses := aNumberOfTimes
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> read: aStreamNumber [
 	"Bytes; none when there is nothing right now; nil once the Stream has ended"
 
@@ -148,7 +148,7 @@ SPFakeChild >> read: aStreamNumber [
 	^ (endedOutputs includes: aStreamNumber) ifTrue: [ nil ] ifFalse: [ #[  ] ]
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> receiveStopRequest: aSymbolOrSignalNumber [
 
 	exitReported ifTrue: [ self error: 'A process was signalled after its exit was reported' ].
@@ -194,21 +194,21 @@ SPFakeChild >> endWithoutEndingOutputs: anExitStatus [
 	exitStatus := anExitStatus
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> beForgotten [
 
 	exitReported ifFalse: [ self error: 'A process was forgotten before its exit was reported: it would stay a zombie' ].
 	forgotten := true
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> beReleased [
 
 	exitReported ifTrue: [ self error: 'A process whose exit was reported must be forgotten, not released' ].
 	released := true
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> close: aStreamNumber [
 	"Answer whether the Stream is closed now"
 
@@ -220,7 +220,7 @@ SPFakeChild >> close: aStreamNumber [
 	^ true
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> closeNow: aStreamNumber [
 
 	self ensureOpen: aStreamNumber.
@@ -246,7 +246,7 @@ SPFakeChild >> hasStdoutClosed [
 	^ closedStreams includes: 1
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> identifiers [
 	"What a spawn answers: an identifier for me and for each of my Streams that is piped"
 
@@ -264,7 +264,7 @@ SPFakeChild >> isForgotten [
 	^ forgotten
 ]
 
-{ #category : 'shim' }
+{ #category : 'process backend' }
 SPFakeChild >> reportExit [
 	"My Exit Status, or nil while I run. Like the operating system, I report it once."
 

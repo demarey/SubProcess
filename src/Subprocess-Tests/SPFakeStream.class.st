@@ -1,5 +1,5 @@
 "
-I am what SPFakeShim identifies one Stream of an SPFakeChild by.
+I am what SPFakeBackend identifies one Stream of an SPFakeChild by.
 "
 Class {
 	#name : 'SPFakeStream',

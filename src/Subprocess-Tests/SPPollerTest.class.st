@@ -1,12 +1,12 @@
 "
-I test the Poller running by itself, against a fake Shim.
+I test the Poller running by itself, against a fake process backend.
 "
 Class {
 	#name : 'SPPollerTest',
 	#superclass : 'TestCase',
 	#instVars : [
-		'shim',
-		'system'
+		'backend',
+		'spawner'
 	],
 	#category : 'Subprocess-Tests',
 	#package : 'Subprocess-Tests'
@@ -16,14 +16,14 @@ Class {
 SPPollerTest >> setUp [
 
 	super setUp.
-	shim := SPFakeShim new.
-	system := SPSystem shim: shim poller: SPPoller new
+	backend := SPFakeBackend new.
+	spawner := SPSpawner backend: backend poller: SPPoller new
 ]
 
 { #category : 'running' }
 SPPollerTest >> tearDown [
 
-	system abandonChildren.
+	spawner abandonChildren.
 	super tearDown
 ]
 
@@ -42,36 +42,36 @@ SPPollerTest >> waitUntil: aBlock [
 { #category : 'tests' }
 SPPollerTest >> testDoesNotRunWithoutChildren [
 
-	self deny: system poller isRunning
+	self deny: spawner poller isRunning
 ]
 
 { #category : 'tests' }
 SPPollerTest >> testServicesChildrenByItself [
 
 	| child |
-	child := (SPCommand program: 'tool') spawnIn: system.
-	self assert: system poller isRunning.
-	shim lastChild exitWith: 6.
+	child := (SPCommand program: 'tool') spawnIn: spawner.
+	self assert: spawner poller isRunning.
+	backend lastChild exitWith: 6.
 	self assert: (child waitForExitFor: 2 seconds) equals: (SPExitStatus exitCode: 6)
 ]
 
 { #category : 'tests' }
 SPPollerTest >> testStopsOnceEveryChildIsFinished [
 
-	(SPCommand program: 'tool') spawnIn: system.
-	shim lastChild exitWith: 0.
-	self assert: (self waitUntil: [ system poller isRunning not ])
+	(SPCommand program: 'tool') spawnIn: spawner.
+	backend lastChild exitWith: 0.
+	self assert: (self waitUntil: [ spawner poller isRunning not ])
 ]
 
 { #category : 'tests' }
 SPPollerTest >> testRunsAgainForALaterChild [
 
 	| child |
-	(SPCommand program: 'tool') spawnIn: system.
-	shim lastChild exitWith: 0.
-	self assert: (self waitUntil: [ system poller isRunning not ]).
-	child := (SPCommand program: 'tool') spawnIn: system.
-	shim lastChild exitWith: 1.
+	(SPCommand program: 'tool') spawnIn: spawner.
+	backend lastChild exitWith: 0.
+	self assert: (self waitUntil: [ spawner poller isRunning not ]).
+	child := (SPCommand program: 'tool') spawnIn: spawner.
+	backend lastChild exitWith: 1.
 	self assert: (child waitForExitFor: 2 seconds) equals: (SPExitStatus exitCode: 1)
 ]
 
@@ -80,8 +80,8 @@ SPPollerTest >> spawnWithASleepingPoller [
 	"Answer a child whose Poller has serviced it once and now sleeps for three seconds, much longer than #waitUntil: waits"
 
 	| child |
-	system := SPSystem shim: shim poller: (SPPoller pacedBetween: 3 seconds and: 3 seconds).
-	child := (SPCommand program: 'tool') spawnIn: system.
+	spawner := SPSpawner backend: backend poller: (SPPoller pacedBetween: 3 seconds and: 3 seconds).
+	child := (SPCommand program: 'tool') spawnIn: spawner.
 	(Delay forMilliseconds: 50) wait.
 	^ child
 ]
@@ -90,8 +90,8 @@ SPPollerTest >> spawnWithASleepingPoller [
 SPPollerTest >> testANewChildIsServicedWithoutWaitingForTheNextTick [
 
 	self spawnWithASleepingPoller.
-	(SPCommand program: 'tool') spawnIn: system.
-	self assert: (self waitUntil: [ shim lastChild exitPollCount > 0 ])
+	(SPCommand program: 'tool') spawnIn: spawner.
+	self assert: (self waitUntil: [ backend lastChild exitPollCount > 0 ])
 ]
 
 { #category : 'tests - waking' }
@@ -100,7 +100,7 @@ SPPollerTest >> testAWriteIsSentWithoutWaitingForTheNextTick [
 	| child |
 	child := self spawnWithASleepingPoller.
 	[ child stdin nextPutAll: #[ 1 2 3 ] ] fork.
-	self assert: (self waitUntil: [ shim lastChild received = #[ 1 2 3 ] ])
+	self assert: (self waitUntil: [ backend lastChild received = #[ 1 2 3 ] ])
 ]
 
 { #category : 'tests - waking' }
@@ -109,5 +109,5 @@ SPPollerTest >> testStdinIsClosedWithoutWaitingForTheNextTick [
 	| child |
 	child := self spawnWithASleepingPoller.
 	child stdin close.
-	self assert: (self waitUntil: [ shim lastChild hasStdinClosed ])
+	self assert: (self waitUntil: [ backend lastChild hasStdinClosed ])
 ]

@@ -126,7 +126,7 @@ SPChildOutput >> abandon [
 ]
 
 { #category : 'servicing' }
-SPChildOutput >> collectFrom: aShim [
+SPChildOutput >> collectFrom: aProcessBackend [
 	"Sent by the Poller. Answer whether anything happened."
 
 	^ monitor critical: [
@@ -135,8 +135,8 @@ SPChildOutput >> collectFrom: aShim [
 		  self class chunksPerService timesRepeat: [
 			  | bytes |
 			  ended ifTrue: [ ^ progressed ].
-			  bytes := aShim read: stream.
-			  bytes ifNil: [ self releaseFrom: aShim. ^ true ].
+			  bytes := aProcessBackend read: stream.
+			  bytes ifNil: [ self releaseFrom: aProcessBackend. ^ true ].
 			  bytes ifEmpty: [ ^ progressed ].
 			  self collect: bytes.
 			  progressed := true ].
@@ -144,11 +144,11 @@ SPChildOutput >> collectFrom: aShim [
 ]
 
 { #category : 'servicing' }
-SPChildOutput >> releaseFrom: aShim [
+SPChildOutput >> releaseFrom: aProcessBackend [
 	"Nothing more will be read: close my stream, if it is still open"
 
 	monitor critical: [
-		stream ifNotNil: [ aShim closeNow: stream ].
+		stream ifNotNil: [ aProcessBackend closeNow: stream ].
 		stream := nil.
 		self end ]
 ]

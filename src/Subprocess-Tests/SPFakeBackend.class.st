@@ -1,10 +1,10 @@
 "
-I stand in for the Shim in tests: I spawn SPFakeChild objects instead of operating-system processes, so a test can script exactly what a Child Process does and when.
+I am the process backend of the tests, in place of SubProcessLibrary and the Shim behind it: I spawn SPFakeChild objects instead of operating-system processes, so a test can script exactly what a Child Process does and when.
 
 Like the real Shim I keep nothing about a child: the identifiers I hand out are the fake child itself and an SPFakeStream per piped Stream. Unlike the real Shim, a fake child signals an error when it is used in a way the real one forbids — asked for its exit again, signalled after its exit, read after close — so every test also checks those rules.
 "
 Class {
-	#name : 'SPFakeShim',
+	#name : 'SPFakeBackend',
 	#superclass : 'Object',
 	#instVars : [
 		'children',
@@ -14,95 +14,95 @@ Class {
 	#package : 'Subprocess-Tests'
 }
 
-{ #category : 'shim' }
-SPFakeShim >> close: aFakeStream [
+{ #category : 'process backend' }
+SPFakeBackend >> close: aFakeStream [
 	"Answer whether it is closed now"
 
 	^ aFakeStream child close: aFakeStream number
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> closeNow: aFakeStream [
+{ #category : 'process backend' }
+SPFakeBackend >> closeNow: aFakeStream [
 
 	aFakeStream child closeNow: aFakeStream number
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> exitStatusOf: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> exitStatusOf: aFakeChild [
 
 	^ aFakeChild reportExit
 ]
 
 { #category : 'scripting' }
-SPFakeShim >> failSpawningWith: aMessage [
+SPFakeBackend >> failSpawningWith: aMessage [
 
 	spawnFailure := aMessage
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> forget: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> forget: aFakeChild [
 
 	aFakeChild beForgotten
 ]
 
 { #category : 'initialization' }
-SPFakeShim >> initialize [
+SPFakeBackend >> initialize [
 
 	super initialize.
 	children := OrderedCollection new
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> kill: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> kill: aFakeChild [
 
 	aFakeChild receiveStopRequest: #kill
 ]
 
 { #category : 'scripting' }
-SPFakeShim >> lastChild [
+SPFakeBackend >> lastChild [
 
 	^ children last
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> pidOf: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> pidOf: aFakeChild [
 
 	^ aFakeChild pid
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> read: aFakeStream [
+{ #category : 'process backend' }
+SPFakeBackend >> read: aFakeStream [
 
 	^ aFakeStream child read: aFakeStream number
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> release: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> release: aFakeChild [
 
 	aFakeChild beReleased
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> signal: aNumber to: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> signal: aNumber to: aFakeChild [
 
 	aFakeChild receiveStopRequest: aNumber
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> spawn: aCommand environment: anEnvironment [
+{ #category : 'process backend' }
+SPFakeBackend >> spawn: aCommand environment: anEnvironment [
 
 	spawnFailure ifNotNil: [ SPSpawnFailed signal: spawnFailure ].
 	^ (children add: (SPFakeChild command: aCommand environment: anEnvironment)) identifiers
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> terminate: aFakeChild [
+{ #category : 'process backend' }
+SPFakeBackend >> terminate: aFakeChild [
 
 	aFakeChild receiveStopRequest: #terminate
 ]
 
-{ #category : 'shim' }
-SPFakeShim >> write: bytes startingAt: anIndex to: aFakeStream [
+{ #category : 'process backend' }
+SPFakeBackend >> write: bytes startingAt: anIndex to: aFakeStream [
 
 	^ aFakeStream child accept: (bytes allButFirst: anIndex - 1)
 ]

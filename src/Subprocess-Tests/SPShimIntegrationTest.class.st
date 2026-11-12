@@ -5,7 +5,7 @@ Class {
 	#name : 'SPShimIntegrationTest',
 	#superclass : 'TestCase',
 	#instVars : [
-		'system'
+		'spawner'
 	],
 	#category : 'Subprocess-Tests',
 	#package : 'Subprocess-Tests'
@@ -35,13 +35,13 @@ SPShimIntegrationTest >> setUp [
 
 	super setUp.
 	self helperPath.
-	system := SPSystem shim: SPLibrary uniqueInstance poller: SPPoller new
+	spawner := SPSpawner backend: SubProcessLibrary uniqueInstance poller: SPPoller new
 ]
 
 { #category : 'running' }
 SPShimIntegrationTest >> tearDown [
 
-	system ifNotNil: [ system releaseChildren ].
+	spawner ifNotNil: [ spawner releaseChildren ].
 	super tearDown
 ]
 
@@ -49,7 +49,7 @@ SPShimIntegrationTest >> tearDown [
 SPShimIntegrationTest >> testArgumentsReachTheChildUnchanged [
 
 	| result |
-	result := (self helper: #( 'args' 'two words' '' 'été "quoted"' )) runIn: system.
+	result := (self helper: #( 'args' 'two words' '' 'été "quoted"' )) runIn: spawner.
 	self assert: result stdoutString equals: '[two words][][été "quoted"]'
 ]
 
@@ -59,7 +59,7 @@ SPShimIntegrationTest >> testCallbacksReceiveTheOutputAndTheExit [
 	| child received exited |
 	received := WriteStream on: ByteArray new.
 	exited := Semaphore new.
-	child := (self helper: #( 'out' '100000' )) spawnIn: system.
+	child := (self helper: #( 'out' '100000' )) spawnIn: spawner.
 	child onStdout: [ :bytes | received nextPutAll: bytes ].
 	child onExit: [ :status | exited signal ].
 	self deny: (exited waitTimeoutSeconds: 10).
@@ -71,7 +71,7 @@ SPShimIntegrationTest >> testChildRunsInTheGivenWorkingDirectory [
 
 	| directory result |
 	directory := FileLocator temp asFileReference resolve canonicalize.
-	result := ((self helper: #( 'cwd' )) workingDirectory: directory) runIn: system.
+	result := ((self helper: #( 'cwd' )) workingDirectory: directory) runIn: spawner.
 	self assert: result stdoutString asFileReference canonicalize equals: directory
 ]
 
@@ -79,9 +79,9 @@ SPShimIntegrationTest >> testChildRunsInTheGivenWorkingDirectory [
 SPShimIntegrationTest >> testEnvironmentIsInheritedAndCanBeOverridden [
 
 	| result |
-	result := ((self helper: #( 'env' 'SP_TEST_VARIABLE' )) environmentAt: 'SP_TEST_VARIABLE' put: 'çava') runIn: system.
+	result := ((self helper: #( 'env' 'SP_TEST_VARIABLE' )) environmentAt: 'SP_TEST_VARIABLE' put: 'çava') runIn: spawner.
 	self assert: result stdoutString equals: 'çava'.
-	result := (self helper: #( 'env' 'SP_TEST_HELPER' )) runIn: system.
+	result := (self helper: #( 'env' 'SP_TEST_HELPER' )) runIn: spawner.
 	self assert: result stdoutString equals: self helperPath
 ]
 
@@ -89,7 +89,7 @@ SPShimIntegrationTest >> testEnvironmentIsInheritedAndCanBeOverridden [
 SPShimIntegrationTest >> testExitCodeIsReported [
 
 	| result |
-	result := (self helper: #( 'exit' '3' )) runIn: system.
+	result := (self helper: #( 'exit' '3' )) runIn: spawner.
 	self assert: result exitStatus equals: (SPExitStatus exitCode: 3)
 ]
 
@@ -99,7 +99,7 @@ SPShimIntegrationTest >> testImageKeepsRunningWhileWaitingForAChild [
 	| ticks ticker |
 	ticks := 0.
 	ticker := [ [ ticks := ticks + 1. (Delay forMilliseconds: 10) wait ] repeat ] fork.
-	[ (self helper: #( 'sleep' '300' )) runIn: system ] ensure: [ ticker terminate ].
+	[ (self helper: #( 'sleep' '300' )) runIn: spawner ] ensure: [ ticker terminate ].
 	self assert: ticks > 10
 ]
 
@@ -107,7 +107,7 @@ SPShimIntegrationTest >> testImageKeepsRunningWhileWaitingForAChild [
 SPShimIntegrationTest >> testInputReachesTheChildAndItsAnswerComesBack [
 
 	| child |
-	child := (self helper: #( 'echo' )) spawnIn: system.
+	child := (self helper: #( 'echo' )) spawnIn: spawner.
 	child stdin nextPutAllText: 'héllo'; close.
 	self assert: child stdout text upToEnd equals: 'héllo'.
 	self assert: child waitForExit isSuccess
@@ -117,7 +117,7 @@ SPShimIntegrationTest >> testInputReachesTheChildAndItsAnswerComesBack [
 SPShimIntegrationTest >> testKilledChildEnds [
 
 	| child status |
-	child := (self helper: #( 'sleep' '20000' )) spawnIn: system.
+	child := (self helper: #( 'sleep' '20000' )) spawnIn: spawner.
 	child kill.
 	status := child waitForExitFor: 10 seconds.
 	self assert: status isNotNil.
@@ -129,7 +129,7 @@ SPShimIntegrationTest >> testLargeInputAndOutputPassWithoutStalling [
 
 	| child megabyte echoed |
 	megabyte := ByteArray new: 1048576 withAll: 120.
-	child := (self helper: #( 'echo' )) spawnIn: system.
+	child := (self helper: #( 'echo' )) spawnIn: spawner.
 	[ child stdin nextPutAll: megabyte; close ] fork.
 	echoed := child stdout upToEnd.
 	self assert: echoed size equals: megabyte size.
@@ -140,7 +140,7 @@ SPShimIntegrationTest >> testLargeInputAndOutputPassWithoutStalling [
 SPShimIntegrationTest >> testLargeOutputOnBothStreamsIsFullyCollected [
 
 	| result |
-	result := (self helper: #( 'both' '1048576' )) runIn: system.
+	result := (self helper: #( 'both' '1048576' )) runIn: spawner.
 	self assert: result stdout size equals: 1048576.
 	self assert: result stderr size equals: 1048576
 ]
@@ -148,9 +148,9 @@ SPShimIntegrationTest >> testLargeOutputOnBothStreamsIsFullyCollected [
 { #category : 'tests' }
 SPShimIntegrationTest >> testLibraryHasTheExpectedVersion [
 
-	SPLibrary uniqueInstance ensureAbiVersion: SPLibrary abiVersion.
+	SubProcessLibrary uniqueInstance ensureAbiVersion: SubProcessLibrary abiVersion.
 	self
-		should: [ SPLibrary uniqueInstance ensureAbiVersion: SPLibrary abiVersion + 1 ]
+		should: [ SubProcessLibrary uniqueInstance ensureAbiVersion: SubProcessLibrary abiVersion + 1 ]
 		raise: SPLibraryVersionMismatch
 ]
 
@@ -158,7 +158,7 @@ SPShimIntegrationTest >> testLibraryHasTheExpectedVersion [
 SPShimIntegrationTest >> testMergedStderrComesWithStdout [
 
 	| result |
-	result := (self helper: #( 'both' '3' )) mergeStderr runIn: system.
+	result := (self helper: #( 'both' '3' )) mergeStderr runIn: spawner.
 	self assert: result stdoutString equals: 'oooeee'.
 	self assert: result stderr isEmpty
 ]
@@ -167,7 +167,7 @@ SPShimIntegrationTest >> testMergedStderrComesWithStdout [
 SPShimIntegrationTest >> testMissingProgramCannotBeSpawned [
 
 	self
-		should: [ (SPCommand program: '/no/such/program') runIn: system ]
+		should: [ (SPCommand program: '/no/such/program') runIn: spawner ]
 		raise: SPSpawnFailed
 		whoseDescriptionIncludes: '/no/such/program'
 		description: 'the failure names the program'
@@ -177,7 +177,7 @@ SPShimIntegrationTest >> testMissingProgramCannotBeSpawned [
 SPShimIntegrationTest >> testReleasedChildKeepsRunning [
 
 	| child |
-	child := (self helper: #( 'sleep' '200' )) spawnIn: system.
+	child := (self helper: #( 'sleep' '200' )) spawnIn: spawner.
 	child release.
 	self deny: child isAttached.
 	self should: [ child waitForExit ] raise: SPInvalidHandle
@@ -187,7 +187,7 @@ SPShimIntegrationTest >> testReleasedChildKeepsRunning [
 SPShimIntegrationTest >> testRunWithTimeoutKillsAChildThatTakesTooLong [
 
 	self
-		should: [ (self helper: #( 'sleep' '20000' )) runWithTimeout: 100 milliSeconds in: system ]
+		should: [ (self helper: #( 'sleep' '20000' )) runWithTimeout: 100 milliSeconds in: spawner ]
 		raise: SPTimeout
 ]
 
@@ -195,7 +195,7 @@ SPShimIntegrationTest >> testRunWithTimeoutKillsAChildThatTakesTooLong [
 SPShimIntegrationTest >> testWritingToAChildThatEndedSignalsABrokenPipe [
 
 	| child |
-	child := (self helper: #( 'exit' '0' )) spawnIn: system.
+	child := (self helper: #( 'exit' '0' )) spawnIn: spawner.
 	self
 		should: [ child stdin nextPutAll: (ByteArray new: 1048576) ]
 		raise: SPBrokenPipe
@@ -206,8 +206,8 @@ SPShimIntegrationTest >> testAReleasedChildIsCollectedOnceItHasEnded [
 	"Nobody waits for a released child any more, so the library itself must, or it would stay a zombie"
 
 	| library child collected |
-	library := SPLibrary uniqueInstance.
-	child := (self helper: #( 'sleep' '50' )) spawnIn: system.
+	library := SubProcessLibrary uniqueInstance.
+	child := (self helper: #( 'sleep' '50' )) spawnIn: spawner.
 	child release.
 	self assert: library releasedCount > 0.
 	collected := false.
@@ -224,7 +224,7 @@ SPShimIntegrationTest >> testManyChildrenTalkAtOnce [
 	"Twelve children, each with one Pharo Process writing half a megabyte to it and another reading it back, all at the same time"
 
 	| children payloads echoed done |
-	children := (1 to: 12) collect: [ :index | (self helper: #( 'echo' )) spawnIn: system ].
+	children := (1 to: 12) collect: [ :index | (self helper: #( 'echo' )) spawnIn: spawner ].
 	payloads := (1 to: 12) collect: [ :index | ByteArray new: 524288 withAll: index ].
 	echoed := Array new: 12.
 	done := Semaphore new.

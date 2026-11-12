@@ -147,43 +147,43 @@ SPCommand >> program [
 SPCommand >> run [
 	"Run me to my end, without input. Answer the Result. Only the active Pharo Process waits."
 
-	^ self runIn: SPSystem default
+	^ self runIn: SPSpawner default
 ]
 
 { #category : 'running' }
 SPCommand >> runChecked [
 	"Like #run, but signal SPNonZeroExit unless I end with exit code 0"
 
-	^ self runCheckedIn: SPSystem default
+	^ self runCheckedIn: SPSpawner default
 ]
 
 { #category : 'running' }
-SPCommand >> runCheckedIn: aSystem [
+SPCommand >> runCheckedIn: aSpawner [
 
 	| result |
-	result := self runIn: aSystem.
+	result := self runIn: aSpawner.
 	result isSuccess ifFalse: [ SPNonZeroExit signalFor: self result: result ].
 	^ result
 ]
 
 { #category : 'running' }
-SPCommand >> runIn: aSystem [
+SPCommand >> runIn: aSpawner [
 
-	^ (self spawnWithoutInputIn: aSystem) result
+	^ (self spawnWithoutInputIn: aSpawner) result
 ]
 
 { #category : 'running' }
 SPCommand >> runWithTimeout: aDuration [
 	"Like #run, but if I am still running after aDuration, kill me and signal SPTimeout"
 
-	^ self runWithTimeout: aDuration in: SPSystem default
+	^ self runWithTimeout: aDuration in: SPSpawner default
 ]
 
 { #category : 'running' }
-SPCommand >> runWithTimeout: aDuration in: aSystem [
+SPCommand >> runWithTimeout: aDuration in: aSpawner [
 
 	| child |
-	child := self spawnWithoutInputIn: aSystem.
+	child := self spawnWithoutInputIn: aSpawner.
 	(child waitForExitFor: aDuration) ifNil: [
 		child kill.
 		SPTimeout
@@ -271,20 +271,20 @@ SPCommand >> showsConsole [
 SPCommand >> spawn [
 	"Start me. Answer the Child Process, which is running in the background."
 
-	^ self spawnIn: SPSystem default
+	^ self spawnIn: SPSpawner default
 ]
 
 { #category : 'running' }
-SPCommand >> spawnIn: aSystem [
+SPCommand >> spawnIn: aSpawner [
 
-	^ aSystem spawn: self
+	^ aSpawner spawn: self
 ]
 
 { #category : 'private' }
-SPCommand >> spawnWithoutInputIn: aSystem [
+SPCommand >> spawnWithoutInputIn: aSpawner [
 
 	| child |
-	child := self spawnIn: aSystem.
+	child := self spawnIn: aSpawner.
 	child stdin close.
 	^ child
 ]

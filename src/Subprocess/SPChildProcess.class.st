@@ -16,7 +16,7 @@ Class {
 	#name : 'SPChildProcess',
 	#superclass : 'Object',
 	#instVars : [
-		'shim',
+		'backend',
 		'process',
 		'pid',
 		'exitStatus',
@@ -57,7 +57,7 @@ SPChildProcess >> finish [
 
 	finished := true.
 	self closeStreams.
-	shim forget: process.
+	backend forget: process.
 	self detach.
 	exitCallbacks do: [ :each | self scheduleExitCallback: each ]
 ]
@@ -97,7 +97,7 @@ SPChildProcess >> isRunning [
 SPChildProcess >> kill [
 	"Force me to stop. Does nothing if I have ended."
 
-	self stopWith: [ :attached | shim kill: attached ]
+	self stopWith: [ :attached | backend kill: attached ]
 ]
 
 { #category : 'servicing' }
@@ -112,7 +112,7 @@ SPChildProcess >> observeExit [
 	"The Shim reports an exit once: never ask again after it did"
 
 	self isRunning ifFalse: [ ^ false ].
-	exitStatus := shim exitStatusOf: process.
+	exitStatus := backend exitStatusOf: process.
 	^ exitStatus isNotNil
 ]
 
@@ -187,7 +187,7 @@ SPChildProcess >> service [
 SPChildProcess >> signal: aSignalNumber [
 	"Send me an operating-system signal. Not on Windows. Does nothing if I have ended."
 
-	self stopWith: [ :attached | shim signal: aSignalNumber to: attached ]
+	self stopWith: [ :attached | backend signal: aSignalNumber to: attached ]
 ]
 
 { #category : 'accessing' }
@@ -222,7 +222,7 @@ SPChildProcess >> stopWith: aBlock [
 SPChildProcess >> terminate [
 	"Ask me to stop: graceful on macOS and Linux, forced on Windows. Does nothing if I have ended."
 
-	self stopWith: [ :attached | shim terminate: attached ]
+	self stopWith: [ :attached | backend terminate: attached ]
 ]
 
 { #category : 'private' }
@@ -231,9 +231,9 @@ SPChildProcess >> transfer [
 
 	| exited flushed collectedStdout collectedStderr |
 	exited := self observeExit.
-	flushed := stdin flushTo: shim.
-	collectedStdout := stdout collectFrom: shim.
-	collectedStderr := stderr collectFrom: shim.
+	flushed := stdin flushTo: backend.
+	collectedStdout := stdout collectFrom: backend.
+	collectedStderr := stderr collectFrom: backend.
 	^ exited or: [ flushed or: [ collectedStdout or: [ collectedStderr ] ] ]
 ]
 
@@ -263,9 +263,9 @@ SPChildProcess >> attachedProcess [
 { #category : 'private' }
 SPChildProcess >> closeStreams [
 
-	stdin releaseFrom: shim.
-	stdout releaseFrom: shim.
-	stderr releaseFrom: shim
+	stdin releaseFrom: backend.
+	stdout releaseFrom: backend.
+	stderr releaseFrom: backend
 ]
 
 { #category : 'private' }
@@ -276,17 +276,17 @@ SPChildProcess >> detach [
 ]
 
 { #category : 'instance creation' }
-SPChildProcess class >> identifiers: someChildIdentifiers shim: aShim poller: aPoller [
+SPChildProcess class >> identifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller [
 
-	^ self new setIdentifiers: someChildIdentifiers shim: aShim poller: aPoller
+	^ self new setIdentifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller
 ]
 
 { #category : 'initialization' }
-SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim poller: aPoller [
+SPChildProcess >> setIdentifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller [
 
-	shim := aShim.
+	backend := aProcessBackend.
 	process := someChildIdentifiers process.
-	pid := shim pidOf: process.
+	pid := backend pidOf: process.
 	stdin := SPChildInput stream: someChildIdentifiers stdin poller: aPoller monitor: monitor.
 	stdout := SPChildOutput stream: someChildIdentifiers stdout monitor: monitor.
 	stderr := SPChildOutput stream: someChildIdentifiers stderr monitor: monitor
@@ -313,6 +313,6 @@ SPChildProcess >> giveUpProcess [
 	"The Shim reports an exit once. If mine was reported, nobody may ask for it again; if not, somebody still has to, or I would stay a zombie."
 
 	self isRunning
-		ifTrue: [ shim release: process ]
-		ifFalse: [ shim forget: process ]
+		ifTrue: [ backend release: process ]
+		ifFalse: [ backend forget: process ]
 ]

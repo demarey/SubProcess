@@ -1,12 +1,12 @@
 "
-I test running a Command to its end, against a fake Shim.
+I test running a Command to its end, against a fake process backend.
 "
 Class {
 	#name : 'SPRunningCommandTest',
 	#superclass : 'TestCase',
 	#instVars : [
-		'shim',
-		'system',
+		'backend',
+		'spawner',
 		'outcome'
 	],
 	#category : 'Subprocess-Tests',
@@ -30,17 +30,17 @@ SPRunningCommandTest >> inBackground: aBlock [
 SPRunningCommandTest >> setUp [
 
 	super setUp.
-	shim := SPFakeShim new.
-	system := SPSystem shim: shim poller: SPSteppedPoller new
+	backend := SPFakeBackend new.
+	spawner := SPSpawner backend: backend poller: SPSteppedPoller new
 ]
 
 { #category : 'tests' }
 SPRunningCommandTest >> testRunAnswersTheResultOnceTheChildEnded [
 
-	self inBackground: [ self command runIn: system ].
+	self inBackground: [ self command runIn: spawner ].
 	self assert: outcome isNil.
-	shim lastChild writeStdout: 'done' asByteArray; exitWith: 0.
-	system poller tick.
+	backend lastChild writeStdout: 'done' asByteArray; exitWith: 0.
+	spawner poller tick.
 	self assert: outcome isSuccess.
 	self assert: outcome stdoutString equals: 'done'
 ]
@@ -48,26 +48,26 @@ SPRunningCommandTest >> testRunAnswersTheResultOnceTheChildEnded [
 { #category : 'tests' }
 SPRunningCommandTest >> testRunGivesTheChildNoInput [
 
-	self inBackground: [ self command runIn: system ].
-	system poller tick.
-	self assert: shim lastChild hasStdinClosed
+	self inBackground: [ self command runIn: spawner ].
+	spawner poller tick.
+	self assert: backend lastChild hasStdinClosed
 ]
 
 { #category : 'tests' }
 SPRunningCommandTest >> testRunDoesNotSignalANonZeroExit [
 
-	self inBackground: [ self command runIn: system ].
-	shim lastChild exitWith: 2.
-	system poller tick.
+	self inBackground: [ self command runIn: spawner ].
+	backend lastChild exitWith: 2.
+	spawner poller tick.
 	self assert: outcome exitStatus equals: (SPExitStatus exitCode: 2)
 ]
 
 { #category : 'tests' }
 SPRunningCommandTest >> testRunCheckedSignalsANonZeroExitWithItsResult [
 
-	self inBackground: [ self command runCheckedIn: system ].
-	shim lastChild writeStderr: 'bad' asByteArray; exitWith: 2.
-	system poller tick.
+	self inBackground: [ self command runCheckedIn: spawner ].
+	backend lastChild writeStderr: 'bad' asByteArray; exitWith: 2.
+	spawner poller tick.
 	self assert: outcome class equals: SPNonZeroExit.
 	self assert: outcome result stderrString equals: 'bad'.
 	self assert: (outcome messageText includesSubstring: 'exit code 2')
@@ -76,18 +76,18 @@ SPRunningCommandTest >> testRunCheckedSignalsANonZeroExitWithItsResult [
 { #category : 'tests' }
 SPRunningCommandTest >> testRunCheckedAnswersTheResultOfASuccessfulChild [
 
-	self inBackground: [ self command runCheckedIn: system ].
-	shim lastChild exitWith: 0.
-	system poller tick.
+	self inBackground: [ self command runCheckedIn: spawner ].
+	backend lastChild exitWith: 0.
+	spawner poller tick.
 	self assert: outcome isSuccess
 ]
 
 { #category : 'tests' }
 SPRunningCommandTest >> testRunWithTimeoutAnswersTheResultOfAChildThatEndsInTime [
 
-	self inBackground: [ self command runWithTimeout: 5 seconds in: system ].
-	shim lastChild exitWith: 0.
-	system poller tick.
+	self inBackground: [ self command runWithTimeout: 5 seconds in: spawner ].
+	backend lastChild exitWith: 0.
+	spawner poller tick.
 	self assert: outcome isSuccess
 ]
 
@@ -97,14 +97,14 @@ SPRunningCommandTest >> testRunWithTimeoutKillsAChildThatTakesTooLong [
 	| finished |
 	finished := Semaphore new.
 	[
-	outcome := [ self command runWithTimeout: 20 milliSeconds in: system ]
+	outcome := [ self command runWithTimeout: 20 milliSeconds in: spawner ]
 		           on: SPTimeout
 		           do: [ :timeout | timeout ].
 	finished signal ] forkAt: Processor userInterruptPriority.
-	shim lastChild writeStdout: 'so far' asByteArray.
-	system poller tick.
+	backend lastChild writeStdout: 'so far' asByteArray.
+	spawner poller tick.
 	self deny: (finished waitTimeoutMilliseconds: 2000).
 	self assert: outcome class equals: SPTimeout.
-	self assert: shim lastChild stopRequests equals: #( #kill ).
+	self assert: backend lastChild stopRequests equals: #( #kill ).
 	self assert: outcome stdout equals: 'so far' asByteArray
 ]

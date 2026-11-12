@@ -74,9 +74,9 @@ runner; start Pharo with `SP_TEST_HELPER` set to include the end-to-end tests.
 | Test class | Tests | Needs the library |
 |---|---|---|
 | `SPExitStatusTest`, `SPResultTest`, `SPCommandTest` | the value objects | no |
-| `SPChildProcessTest` | a Child Process against a fake shim, stepped by hand | no |
-| `SPRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake shim | no |
-| `SPPollerTest` | the Poller running by itself, against a fake shim | no |
+| `SPChildProcessTest` | a Child Process against a fake backend, stepped by hand | no |
+| `SPRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake backend | no |
+| `SPPollerTest` | the Poller running by itself, against a fake backend | no |
 | `SPLibraryInstallerTest` | download names and locations, in a memory file system | no |
 | `SPShimIntegrationTest` | real children through the real library | yes |
 
@@ -89,22 +89,22 @@ production code without a test that needed it, in C as in Pharo.
 
 - *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
   through that interface. Static functions are never tested directly.
-- *Pharo, without a child:* the twelve shim messages (listed in [how it works](how-it-works.md)).
-  `SPFakeShim` spawns `SPFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
+- *Pharo, without a child:* the twelve process backend messages (listed in [how it works](how-it-works.md)).
+  `SPFakeBackend` spawns `SPFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
   `acceptAtMost:`, `breakStdin`, `postponeClosingStdin:` — and `SPSteppedPoller` only moves when the
   test sends `tick`. This makes every interleaving reproducible: partial writes, output after exit,
   a close that must be retried. The fake is strict: it signals an error when a child is asked for
   its exit twice, signalled after its exit, or when a stream is used after it was closed.
 - *Pharo, end to end:* `SPCommand` and `SPChildProcess` against the real library.
 
-A new behaviour usually gets a C test, a fake-shim test for the Pharo logic, and one end-to-end test
+A new behaviour usually gets a C test, a fake backend test for the Pharo logic, and one end-to-end test
 that the two fit together.
 
 **Keep the code small and named after the domain.** One job per function or class. Use the words of
 `CONTEXT.md` and add to it when a new concept appears. Prefer a new class to a flag: Stream wirings
 and output sinks are class hierarchies, not `ifTrue:` chains. Platform differences belong on Pharo's
 own `OSPlatform` classes as extension methods prefixed `subprocess`, and library file names in
-`SPLibrary`, where `FFILibrary` expects them.
+`SubProcessLibrary`, where `FFILibrary` expects them.
 
 **Record decisions that are hard to reverse** as a short ADR in `docs/adr/`.
 
@@ -134,12 +134,12 @@ Add a mode when a test needs a child behaviour that none of these gives.
    `SP_ERROR`, like `sp_signal` on Windows.
 4. Keep it stateless: a function takes the identifiers it needs and reports its error through an
    `os_error` argument. No static variables, nothing allocated that outlives the call.
-5. Bump `SP_ABI_VERSION` in the header and `SPLibrary class>>abiVersion` together whenever a
+5. Bump `SP_ABI_VERSION` in the header and `SubProcessLibrary class>>abiVersion` together whenever a
    signature or a constant changes. The image refuses a library with another version instead of
    crashing in it.
-6. Bind it in `SPLibrary`: one `sp_...` method holding the `ffiCall:`, and a shim message that turns
+6. Bind it in `SubProcessLibrary`: one `sp_...` method holding the `ffiCall:`, and a process backend message that turns
    outcomes into objects and errors. Identifiers are `int64` in the signatures. Add the same message
-   to `SPFakeShim`.
+   to `SPFakeBackend`.
 
 Rules the backends follow:
 
@@ -149,15 +149,15 @@ Rules the backends follow:
 - **A child inherits only its own three Streams.**
 - **No state between calls**, and no threads.
 
-And the rules the caller follows. Each has one owner in Pharo, and the fake shim checks them:
+And the rules the caller follows. Each has one owner in Pharo, and the fake backend checks them:
 
 - **Never poll or signal a process whose exit was reported** — `SPChildProcess`.
 - **Close each stream once** — `SPChildInput` and `SPChildOutput`, each for its own.
-- **Keep polling released processes** until they have ended — `SPLibrary`.
+- **Keep polling released processes** until they have ended — `SubProcessLibrary`.
 
 ## Releasing
 
-The Pharo code downloads the binary of the release named by `SPLibrary class>>releaseVersion`.
+The Pharo code downloads the binary of the release named by `SubProcessLibrary class>>releaseVersion`.
 
 1. Set `releaseVersion` to the new version, for example `'0.2.0'`.
 2. Commit, then tag `v0.2.0` and push the tag.
@@ -188,7 +188,7 @@ Expect the first CI run to find problems in the last four.
   which one.
 - **`External module not found`.** The library is not next to the image, or was built for another
   processor than the VM (`file` on both tells).
-- **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SPLibrary` still matches
+- **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SubProcessLibrary` still matches
   the header, and that `abiVersion` was bumped with it.
 - **A C test fails only sometimes.** Suspect the test's own waiting first: the fixtures give a child
   that makes no progress five seconds (`MAX_IDLE_MS`).

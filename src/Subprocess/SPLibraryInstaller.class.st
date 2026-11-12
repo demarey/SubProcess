@@ -19,7 +19,7 @@ Class {
 SPLibraryInstaller class >> current [
 	"The installer for the machine and the code of this image"
 
-	^ self platform: OSPlatform current architecture: Smalltalk vm architectureName version: SPLibrary releaseVersion
+	^ self platform: OSPlatform current architecture: Smalltalk vm architectureName version: SubProcessLibrary releaseVersion
 ]
 
 { #category : 'instance creation' }
@@ -67,9 +67,9 @@ SPLibraryInstaller >> ensureInstalledIn: aDirectory downloadingWith: aBlock [
 
 { #category : 'accessing' }
 SPLibraryInstaller >> libraryFileName [
-	"As SPLibrary names it for my platform"
+	"As SubProcessLibrary names it for my platform"
 
-	^ platform ffiLibraryName: SPLibrary uniqueInstance
+	^ platform ffiLibraryName: SubProcessLibrary uniqueInstance
 ]
 
 { #category : 'private' }
