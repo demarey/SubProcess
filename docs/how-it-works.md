@@ -247,6 +247,11 @@ that case, so such a mistake fails at once instead of hanging.
 The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
 nobody waits for a condition.
 
+The monitor of a child does not cover what all children share: `SPLibrary` keeps one error holder,
+one read buffer, the list of released processes and the table of write memory. Each of its shim
+messages therefore runs inside one mutex of its own, so that the Poller cannot slip in between a
+call to the Shim and the reading of its outcome.
+
 An error while servicing one child does not stop the Poller. That child is given up: the image
 detaches from it without touching the Shim again, and the reason is kept in the message of the
 `SPInvalidHandle` it signals from then on. The other children carry on.
