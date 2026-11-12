@@ -9,7 +9,7 @@ It is made of a small C library (the *shim*, in `c/`) and a Pharo object API on 
 - [How it works](docs/how-it-works.md) — the design, from the operating system up
 - [Developer guide](docs/developer-guide.md) — building, testing and changing it
 
-The vocabulary used in the code is defined in [CONTEXT.md](CONTEXT.md); the two decisions that shape the
+The vocabulary used in the code is defined in [CONTEXT.md](CONTEXT.md); the decisions that shape the
 design are recorded in [docs/adr](docs/adr).
 
 ## Using it

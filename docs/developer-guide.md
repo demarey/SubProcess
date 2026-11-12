@@ -130,11 +130,14 @@ Add a mode when a test needs a child behaviour that none of these gives.
 2. Declare the function in `subprocess_shim.h`, with a comment that says what each outcome means.
 3. Implement it in **both** backends. If one platform cannot do it, it still exists there and answers
    `SP_ERROR`, like `sp_signal` on Windows.
-4. Bump `SP_ABI_VERSION` in the header and `SPLibrary class>>abiVersion` together whenever a
+4. Keep it stateless: a function takes the identifiers it needs and reports its error through an
+   `os_error` argument. No static variables, nothing allocated that outlives the call.
+5. Bump `SP_ABI_VERSION` in the header and `SPLibrary class>>abiVersion` together whenever a
    signature or a constant changes. The image refuses a library with another version instead of
    crashing in it.
-5. Bind it in `SPLibrary`: one `sp_...` method holding the `ffiCall:`, and a shim message that turns
-   outcomes into objects and errors. Add the same message to `SPFakeShim`.
+6. Bind it in `SPLibrary`: one `sp_...` method holding the `ffiCall:`, and a shim message that turns
+   outcomes into objects and errors. Identifiers are `int64` in the signatures. Add the same message
+   to `SPFakeShim`.
 
 Rules the backends follow:
 
@@ -142,8 +145,13 @@ Rules the backends follow:
 - **Every error path releases what it acquired.** Spawning opens up to six descriptors before it can
   fail.
 - **A child inherits only its own three Streams.**
-- **Never signal a pid that was reaped.**
-- **No threads.**
+- **No state between calls**, and no threads.
+
+And the rules the caller follows, which `SPLibrary` and `SPShimHandle` enforce:
+
+- **Never poll or signal a process whose exit was reported.**
+- **Close each stream once.**
+- **Keep polling released processes** until they have ended.
 
 ## Releasing
 

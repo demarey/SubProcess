@@ -200,3 +200,21 @@ SPShimIntegrationTest >> testWritingToAChildThatEndedSignalsABrokenPipe [
 		should: [ child stdin nextPutAll: (ByteArray new: 1048576) ]
 		raise: SPBrokenPipe
 ]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testAReleasedChildIsCollectedOnceItHasEnded [
+	"Nobody waits for a released child any more, so the library itself must, or it would stay a zombie"
+
+	| library child collected |
+	library := SPLibrary uniqueInstance.
+	child := (self helper: #( 'sleep' '50' )) spawnIn: system.
+	child release.
+	self assert: library releasedCount > 0.
+	collected := false.
+	200 timesRepeat: [
+		collected ifFalse: [
+			(Delay forMilliseconds: 10) wait.
+			library collectReleased.
+			collected := library releasedCount = 0 ] ].
+	self assert: collected
+]

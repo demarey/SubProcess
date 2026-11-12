@@ -42,7 +42,8 @@ SPSystem class >> startUp: isImageStarting [
 
 	isImageStarting ifFalse: [ ^ self ].
 	Default ifNotNil: [ :system | system abandonChildren ].
-	Default := nil
+	Default := nil.
+	SPLibrary uniqueInstance forgetReleased
 ]
 
 { #category : 'spawning' }

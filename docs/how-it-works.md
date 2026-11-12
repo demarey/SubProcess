@@ -36,30 +36,50 @@ then done in Pharo, with ordinary monitors, and suspends only the Pharo Process 
 └──────────────────────────────────────────────┘
 ```
 
-The two decisions that are hard to reverse are recorded as ADRs:
-[polling instead of a VM semaphore](adr/0001-polling-not-vm-semaphore.md) and
-[no threads on Windows](adr/0002-no-threads-windows-overlapped-stdin.md).
+The decisions that are hard to reverse are recorded as ADRs:
+[polling instead of a VM semaphore](adr/0001-polling-not-vm-semaphore.md),
+[no threads on Windows](adr/0002-no-threads-windows-overlapped-stdin.md) and
+[a stateless shim](adr/0003-stateless-shim.md).
 
 ## The C interface
 
-The whole interface is [subprocess_shim.h](../c/include/subprocess_shim.h): thirteen functions around
-an opaque handle, `sp_child *`.
+The whole interface is [subprocess_shim.h](../c/include/subprocess_shim.h): thirteen functions.
 
 | Function | Purpose |
 |---|---|
-| `sp_spawn` | start a Child Process, answer its handle |
-| `sp_read` | read from stdout or stderr |
-| `sp_write`, `sp_close_stdin` | write to stdin, end it |
-| `sp_poll_exit` | has it ended, and how |
+| `sp_spawn` | start a Child Process; answer its process identifier and its stream identifiers |
+| `sp_read` | read from a stdout or stderr stream |
+| `sp_write` | write to a stdin stream |
+| `sp_write_state_size` | how much memory a stdin stream needs between two writes |
+| `sp_close` | close a stream |
+| `sp_poll_exit` | has the process ended, and how |
 | `sp_terminate`, `sp_kill`, `sp_signal` | stop it |
 | `sp_pid` | its operating-system identifier |
-| `sp_os_error`, `sp_error_message` | why the last call failed |
-| `sp_release` | close the Streams and free the handle, without stopping the child |
+| `sp_release` | give up the process identifier, without stopping the child |
+| `sp_error_message` | the text of an operating-system error code |
 | `sp_abi_version` | the version of this interface |
 
 Signatures are identical on all platforms. Strings are UTF-8 everywhere; the Windows backend converts
 to UTF-16. The Shim only moves bytes: text decoding, merging environment variables and timeouts are
 done in Pharo.
+
+### The shim is stateless
+
+The Shim keeps nothing between two calls: no table of children, no cached status, no last error.
+`sp_spawn` answers plain 64-bit numbers (`sp_id`) — one for the process, one for each Stream piped to
+the image, `SP_NO_STREAM` for the others — and every later call takes the numbers it needs and writes
+its own error code into an `os_error` argument. On macOS and Linux the numbers are the pid and the
+file descriptors; on Windows they are handles.
+
+The image holds them, in an `SPShimHandle` per child. So the image also carries three rules that
+nothing in C enforces any more (see [ADR 0003](adr/0003-stateless-shim.md)):
+
+- **An exit is reported once.** After `sp_poll_exit` said the process has ended, it must not be polled
+  or signalled again: the operating system may give its pid to an unrelated process.
+- **A stream is closed once**, and its number not used afterwards.
+- **A released process must still be polled** until it has ended, or it stays a zombie.
+
+`SPLibrary` and `SPShimHandle` enforce all three, so the rest of the Pharo code cannot break them.
 
 ## Spawning on macOS and Linux
 
@@ -83,13 +103,13 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
 ### Exit and zombies
 
 `sp_poll_exit` calls `waitpid(pid, WNOHANG)` on that one pid — never on `-1`, which would steal the
-exit status of processes spawned by other code in the VM. Once reaped, the status is cached in the
-handle and the pid is never used again: after reaping, the pid may belong to an unrelated process, so
-`sp_kill` on an ended child does nothing.
+exit status of processes spawned by other code in the VM. That call *reaps* the process: its status
+is delivered exactly once and its pid is free for reuse. The Shim does not remember that it happened;
+`SPShimHandle` does, and `SPLibrary` stops polling and signalling from then on.
 
 A child released while still running would become a zombie when it ends, since nobody waits for it.
-`sp_release` therefore remembers its pid in a small list, and every later `sp_spawn` or `sp_release`
-collects the ones that have ended.
+`SPLibrary` therefore keeps the process identifiers of released children and polls them on every later
+spawn or release, dropping the ones that have ended.
 
 ### Broken pipes
 
@@ -113,10 +133,15 @@ code.
   passes an explicit list (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) holding only the three Stream handles.
 - **No non-blocking pipes.**
   - *Output:* `PeekNamedPipe` says how many bytes are waiting, and exactly that many are read.
-  - *Input:* stdin is a named pipe opened for overlapped I/O. `sp_write` copies the bytes into a
-    buffer the Shim owns and starts one overlapped write. The bytes count as accepted immediately;
-    until that write completes, further writes answer `SP_WOULD_BLOCK`, and so does
-    `sp_close_stdin` — closing earlier would cancel the write and lose data.
+  - *Input:* stdin is a named pipe opened for overlapped I/O. `sp_write` copies the bytes and starts
+    one overlapped write. The bytes count as accepted immediately; until that write completes,
+    further writes answer `SP_WOULD_BLOCK`, and so does `sp_close` — closing earlier would cancel the
+    write and lose data — unless it is told to force.
+
+    A write in flight needs memory that outlives the call and never moves: the operating system
+    writes its progress there. This is the one piece of state a stateless shim cannot avoid, so the
+    caller provides it: `sp_write_state_size()` bytes per stdin stream (about 64 KiB on Windows, 0
+    elsewhere), allocated by `SPLibrary` outside the Pharo heap and freed when stdin is closed.
 
 Windows has no signals: `sp_terminate` and `sp_kill` both call `TerminateProcess`, `sp_signal` fails,
 and an Exit Status never has a terminating signal. A child is created without a console window unless
@@ -196,10 +221,10 @@ Where collected bytes go is a strategy object: an `SPCollectingSink` keeps them 
 
 ### Saving and restarting the image
 
-A handle is a C pointer into the memory of one VM process. After the image is saved and started
-again it points nowhere. `SPSystem` is registered with the session manager; at image start it tells
-every child of the old session to forget its handle *without calling the Shim*, and drops the default
-system. Those children answer `SPInvalidHandle`; new spawns work normally.
+The identifiers in a handle are only valid in the VM process that spawned the child. After the image
+is saved and started again they mean nothing, or worse, something else. `SPSystem` is registered with the session manager; at image start it tells
+every child of the old session to forget its handle *without calling the Shim*, drops the default
+system, and has `SPLibrary` forget the released children it was still polling. Those children answer `SPInvalidHandle`; new spawns work normally.
 
 ### Who owns which memory
 
@@ -208,7 +233,8 @@ system. Those children answer `SPInvalidHandle`; new spawns work normally.
 | program, argument and environment strings | `SPSpawnArguments`, C heap | freed right after `sp_spawn` returns |
 | read buffer (64 KiB) | `SPLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
-| handle | the Shim | until `sp_release` |
+| write state (Windows only) | `SPShimHandle`, C heap | from spawn until stdin is closed |
+| process and stream identifiers | `SPShimHandle`, Pharo heap | until closed or released |
 
 All FFI calls are made on the VM thread and none of them can call back into Pharo, so a `ByteArray`
 passed to a call cannot move while the call runs.

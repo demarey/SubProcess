@@ -1,6 +1,7 @@
 #include "sp_test.h"
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "subprocess_shim.h"
 
@@ -51,17 +52,43 @@ typedef struct {
     int flags;
 } spawn_options;
 
-static sp_child *spawn_with(spawn_options options) {
+/* A Child Process as the caller of the shim holds it: the shim itself keeps nothing between calls. */
+typedef struct {
+    sp_id process;
+    sp_id streams[3];
+    void *write_state; /* the memory sp_write needs for stdin, owned by the caller */
+    int os_error;      /* of the last call that answered SP_ERROR */
+} test_child;
+
+static test_child *spawn_with(spawn_options options) {
     const char *program = options.program ? options.program : helper;
     const char *argv[] = {program, options.args[0], options.args[1], options.args[2], options.args[3], NULL};
-    sp_child *child = NULL;
-    int os_error = 0;
-    sp_spawn(program, argv, options.envp, options.cwd, options.wirings[SP_STDIN], options.wirings[SP_STDOUT],
-             options.wirings[SP_STDERR], options.flags, &child, &os_error);
+    test_child *child = calloc(1, sizeof *child);
+    if (sp_spawn(program, argv, options.envp, options.cwd, options.wirings[SP_STDIN], options.wirings[SP_STDOUT],
+                 options.wirings[SP_STDERR], options.flags, &child->process, child->streams, &child->os_error) != SP_OK) {
+        free(child);
+        return NULL;
+    }
+    child->write_state = calloc(1, (size_t)sp_write_state_size() + 1);
     return child;
 }
 
-static sp_child *spawn_helper(const char *mode, const char *arg) {
+static int close_stdin(test_child *child) {
+    int outcome = sp_close(child->streams[SP_STDIN], child->write_state, 0, &child->os_error);
+    if (outcome == SP_OK) child->streams[SP_STDIN] = SP_NO_STREAM;
+    return outcome;
+}
+
+/* Gives the child up: closes what is still open and forgets it. */
+static void release(test_child *child) {
+    for (int stream = SP_STDIN; stream <= SP_STDERR; stream++)
+        if (child->streams[stream] != SP_NO_STREAM) sp_close(child->streams[stream], child->write_state, 1, &child->os_error);
+    sp_release(child->process);
+    free(child->write_state);
+    free(child);
+}
+
+static test_child *spawn_helper(const char *mode, const char *arg) {
     return spawn_with((spawn_options){.args = {mode, arg}});
 }
 
@@ -74,10 +101,10 @@ static void set_own_env(const char *name, const char *value) {
 #endif
 }
 
-static int wait_for_exit(sp_child *child, int *exit_code, int *term_signal) {
+static int wait_for_exit(test_child *child, int *exit_code, int *term_signal) {
     for (int idle_ms = 0; idle_ms < MAX_IDLE_MS; idle_ms++) {
         int exited = 0;
-        if (sp_poll_exit(child, &exited, exit_code, term_signal) != SP_OK) return 0;
+        if (sp_poll_exit(child->process, &exited, exit_code, term_signal, &child->os_error) != SP_OK) return 0;
         if (exited) return 1;
         sleep_ms(1);
     }
@@ -87,51 +114,38 @@ static int wait_for_exit(sp_child *child, int *exit_code, int *term_signal) {
 /* --- tests ------------------------------------------------------------- */
 
 static void child_exit_code_is_reported(void) {
-    sp_child *child = spawn_helper("exit", "7");
+    test_child *child = spawn_helper("exit", "7");
     CHECK(child != NULL);
     int exit_code = -1, term_signal = -1;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
     CHECK_INT(7, exit_code);
     CHECK_INT(0, term_signal);
-    sp_release(child);
+    release(child);
 }
 
 static void spawning_a_missing_program_fails_with_the_os_error(void) {
     const char *argv[] = {"/no/such/program", NULL};
-    sp_child *child = NULL;
+    sp_id process = 0, streams[3];
     int os_error = 0;
-    CHECK_INT(SP_ERROR, sp_spawn(argv[0], argv, NULL, NULL, SP_PIPE, SP_PIPE, SP_PIPE, 0, &child, &os_error));
-    CHECK(child == NULL);
+    CHECK_INT(SP_ERROR, sp_spawn(argv[0], argv, NULL, NULL, SP_PIPE, SP_PIPE, SP_PIPE, 0, &process, streams, &os_error));
     CHECK_INT(ENOENT, os_error);
 }
 
-static void exit_status_stays_available_after_first_report(void) {
-    sp_child *child = spawn_helper("exit", "3");
-    CHECK(child != NULL);
-    int exit_code = -1, term_signal = -1;
-    CHECK(wait_for_exit(child, &exit_code, &term_signal));
-    int exited = 0, second_exit_code = -1;
-    CHECK_INT(SP_OK, sp_poll_exit(child, &exited, &second_exit_code, &term_signal));
-    CHECK(exited);
-    CHECK_INT(3, second_exit_code);
-    sp_release(child);
-}
-
 static void running_child_is_not_reported_as_exited(void) {
-    sp_child *child = spawn_helper("sleep", "200");
+    test_child *child = spawn_helper("sleep", "200");
     CHECK(child != NULL);
     int exited = 1, exit_code = -1, term_signal = -1;
-    CHECK_INT(SP_OK, sp_poll_exit(child, &exited, &exit_code, &term_signal));
+    CHECK_INT(SP_OK, sp_poll_exit(child->process, &exited, &exit_code, &term_signal, &child->os_error));
     CHECK(!exited);
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
-    sp_release(child);
+    release(child);
 }
 
 /* Reads `stream` until it ends; answers the byte count, or -1 on error or if it never ends. */
-static long read_until_end(sp_child *child, int stream, char *into, long capacity) {
+static long read_until_end(test_child *child, int stream, char *into, long capacity) {
     long total = 0;
     for (int idle_ms = 0; idle_ms < MAX_IDLE_MS;) {
-        int n = sp_read(child, stream, into + total, (int)(capacity - total));
+        int n = sp_read(child->streams[stream], into + total, (int)(capacity - total), &child->os_error);
         if (n == SP_EOF) return total;
         if (n == SP_WOULD_BLOCK) { sleep_ms(1); idle_ms++; continue; }
         if (n <= 0) return -1;
@@ -141,24 +155,24 @@ static long read_until_end(sp_child *child, int stream, char *into, long capacit
 }
 
 static void stdout_of_child_can_be_read_until_its_end(void) {
-    sp_child *child = spawn_helper("out", "5");
+    test_child *child = spawn_helper("out", "5");
     CHECK(child != NULL);
     char bytes[16] = {0};
     CHECK_INT(5, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
     CHECK(!strcmp("ooooo", bytes));
-    sp_release(child);
+    release(child);
 }
 
 static void reading_a_silent_running_child_would_block(void) {
-    sp_child *child = spawn_helper("sleep", "200");
+    test_child *child = spawn_helper("sleep", "200");
     CHECK(child != NULL);
     char byte;
-    CHECK_INT(SP_WOULD_BLOCK, sp_read(child, SP_STDOUT, &byte, 1));
-    sp_release(child);
+    CHECK_INT(SP_WOULD_BLOCK, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
+    release(child);
 }
 
 /* Reads both output Streams side by side until both end, counting the bytes of each. */
-static int drain_outputs(sp_child *child, long *stdout_count, long *stderr_count) {
+static int drain_outputs(test_child *child, long *stdout_count, long *stderr_count) {
     static char chunk[65536];
     long *counts[] = {NULL, stdout_count, stderr_count};
     int ended[] = {1, 0, 0};
@@ -167,7 +181,7 @@ static int drain_outputs(sp_child *child, long *stdout_count, long *stderr_count
         int progressed = 0;
         for (int stream = SP_STDOUT; stream <= SP_STDERR; stream++) {
             if (ended[stream]) continue;
-            int n = sp_read(child, stream, chunk, sizeof chunk);
+            int n = sp_read(child->streams[stream], chunk, sizeof chunk, &child->os_error);
             if (n == SP_EOF) ended[stream] = 1;
             else if (n > 0) { *counts[stream] += n; progressed = 1; }
             else if (n != SP_WOULD_BLOCK) return 0;
@@ -178,80 +192,80 @@ static int drain_outputs(sp_child *child, long *stdout_count, long *stderr_count
 }
 
 static void stderr_of_child_can_be_read_until_its_end(void) {
-    sp_child *child = spawn_helper("err", "4");
+    test_child *child = spawn_helper("err", "4");
     CHECK(child != NULL);
     char bytes[16] = {0};
     CHECK_INT(4, read_until_end(child, SP_STDERR, bytes, sizeof bytes));
     CHECK(!strcmp("eeee", bytes));
-    sp_release(child);
+    release(child);
 }
 
 static void large_output_on_both_streams_is_fully_delivered(void) {
-    sp_child *child = spawn_helper("both", "1048576");
+    test_child *child = spawn_helper("both", "1048576");
     CHECK(child != NULL);
     long stdout_count, stderr_count;
     CHECK(drain_outputs(child, &stdout_count, &stderr_count));
     CHECK_INT(1048576, stdout_count);
     CHECK_INT(1048576, stderr_count);
-    sp_release(child);
+    release(child);
 }
 
 static void merged_stderr_arrives_on_stdout(void) {
-    sp_child *child = spawn_with((spawn_options){.args = {"both", "3"}, .flags = SP_MERGE_STDERR});
+    test_child *child = spawn_with((spawn_options){.args = {"both", "3"}, .flags = SP_MERGE_STDERR});
     CHECK(child != NULL);
     char bytes[16] = {0};
     CHECK_INT(6, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
     CHECK(!strcmp("oooeee", bytes));
     char byte;
-    CHECK_INT(SP_ERROR, sp_read(child, SP_STDERR, &byte, 1));
-    sp_release(child);
+    CHECK_INT(SP_ERROR, sp_read(child->streams[SP_STDERR], &byte, 1, &child->os_error));
+    release(child);
 }
 
 static void bytes_written_to_stdin_reach_the_child(void) {
-    sp_child *child = spawn_helper("echo", "");
+    test_child *child = spawn_helper("echo", "");
     CHECK(child != NULL);
-    CHECK_INT(5, sp_write(child, "hello", 5));
-    CHECK_INT(SP_OK, sp_close_stdin(child));
+    CHECK_INT(5, sp_write(child->streams[SP_STDIN], child->write_state, "hello", 5, &child->os_error));
+    CHECK_INT(SP_OK, close_stdin(child));
     char bytes[16] = {0};
     CHECK_INT(5, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
     CHECK(!strcmp("hello", bytes));
-    sp_release(child);
+    release(child);
 }
 
 static void writing_more_than_the_child_accepts_would_block(void) {
-    sp_child *child = spawn_helper("sleep", "300");
+    test_child *child = spawn_helper("sleep", "300");
     CHECK(child != NULL);
     static char chunk[65536];
     int outcome = 0;
-    for (int attempt = 0; attempt < 1000 && outcome >= 0; attempt++) outcome = sp_write(child, chunk, sizeof chunk);
+    for (int attempt = 0; attempt < 1000 && outcome >= 0; attempt++) outcome = sp_write(child->streams[SP_STDIN], child->write_state, chunk, sizeof chunk, &child->os_error);
     CHECK_INT(SP_WOULD_BLOCK, outcome);
-    sp_release(child);
+    release(child);
 }
 
 static void writing_to_an_exited_child_reports_a_broken_pipe(void) {
-    sp_child *child = spawn_helper("exit", "0");
+    test_child *child = spawn_helper("exit", "0");
     CHECK(child != NULL);
     int exit_code, term_signal;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
-    CHECK_INT(SP_ERROR, sp_write(child, "x", 1));
-    CHECK(IS_BROKEN_PIPE(sp_os_error(child)));
-    sp_release(child);
+    CHECK_INT(SP_ERROR, sp_write(child->streams[SP_STDIN], child->write_state, "x", 1, &child->os_error));
+    CHECK(IS_BROKEN_PIPE(child->os_error));
+    release(child);
 }
 
 static void writing_after_stdin_was_closed_is_an_error(void) {
-    sp_child *child = spawn_helper("echo", "");
+    test_child *child = spawn_helper("echo", "");
     CHECK(child != NULL);
-    CHECK_INT(SP_OK, sp_close_stdin(child));
-    CHECK_INT(SP_ERROR, sp_write(child, "x", 1));
-    sp_release(child);
+    CHECK_INT(SP_OK, close_stdin(child));
+    CHECK_INT(SP_ERROR, sp_write(child->streams[SP_STDIN], child->write_state, "x", 1, &child->os_error));
+    release(child);
 }
 
 /* Runs the child to its end and checks what it wrote to stdout. */
-static int stdout_equals(sp_child *child, const char *expected) {
+static int stdout_equals(test_child *child, const char *expected) {
     char bytes[4096] = {0};
     if (!child) return 0;
     long count = read_until_end(child, SP_STDOUT, bytes, sizeof bytes - 1);
-    sp_release(child);
+    release(child);
     if (count < 0 || strcmp(expected, bytes)) {
         printf("    stdout was \"%s\", expected \"%s\"\n", bytes, expected);
         return 0;
@@ -292,15 +306,15 @@ static void bare_program_name_is_searched_in_path(void) {
 }
 
 static void null_wired_streams_are_not_readable_and_do_not_stall_the_child(void) {
-    sp_child *child = spawn_with((spawn_options){.args = {"both", "200000"}, .wirings = {SP_NULL, SP_NULL, SP_NULL}});
+    test_child *child = spawn_with((spawn_options){.args = {"both", "200000"}, .wirings = {SP_NULL, SP_NULL, SP_NULL}});
     CHECK(child != NULL);
     char byte;
-    CHECK_INT(SP_ERROR, sp_read(child, SP_STDOUT, &byte, 1));
-    CHECK_INT(SP_ERROR, sp_read(child, SP_STDERR, &byte, 1));
+    CHECK_INT(SP_ERROR, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
+    CHECK_INT(SP_ERROR, sp_read(child->streams[SP_STDERR], &byte, 1, &child->os_error));
     int exit_code = -1, term_signal = -1;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
     CHECK_INT(0, exit_code);
-    sp_release(child);
+    release(child);
 }
 
 static void null_wired_stdin_is_already_at_its_end(void) {
@@ -314,7 +328,7 @@ static void inherited_stdout_is_the_stdout_of_the_spawner(void) {
     CHECK(pipe(capture) == 0);
     saved_stdout = dup(STDOUT_FILENO);
     dup2(capture[1], STDOUT_FILENO);
-    sp_child *child = spawn_with((spawn_options){.args = {"out", "3"}, .wirings = {SP_PIPE, SP_INHERIT, SP_PIPE}});
+    test_child *child = spawn_with((spawn_options){.args = {"out", "3"}, .wirings = {SP_PIPE, SP_INHERIT, SP_PIPE}});
     int exit_code = -1, term_signal = -1;
     int ended = child && wait_for_exit(child, &exit_code, &term_signal);
     dup2(saved_stdout, STDOUT_FILENO);
@@ -326,23 +340,23 @@ static void inherited_stdout_is_the_stdout_of_the_spawner(void) {
     CHECK(ended);
     CHECK_INT(3, count);
     CHECK(!strcmp("ooo", bytes));
-    sp_release(child);
+    release(child);
 }
 #endif
 
 static void a_child_does_not_hold_the_streams_of_another(void) {
-    sp_child *echoing = spawn_helper("echo", "");
-    sp_child *bystander = spawn_helper("sleep", "2000");
+    test_child *echoing = spawn_helper("echo", "");
+    test_child *bystander = spawn_helper("sleep", "2000");
     CHECK(echoing != NULL && bystander != NULL);
-    CHECK_INT(SP_OK, sp_close_stdin(echoing));
+    CHECK_INT(SP_OK, close_stdin(echoing));
     int exit_code = -1, term_signal = -1;
     for (int attempt = 0, exited = 0; attempt < 1000 && !exited; attempt++) {
-        sp_poll_exit(echoing, &exited, &exit_code, &term_signal);
+        sp_poll_exit(echoing->process, &exited, &exit_code, &term_signal, &echoing->os_error);
         sleep_ms(1);
     }
     CHECK_INT(0, exit_code); /* it only ends once every writer of its stdin is gone */
-    sp_release(echoing);
-    sp_release(bystander);
+    release(echoing);
+    release(bystander);
 }
 
 /* What ending a child with each stop request looks like on this platform. */
@@ -353,42 +367,30 @@ static void a_child_does_not_hold_the_streams_of_another(void) {
 #endif
 
 static void terminated_child_ends(void) {
-    sp_child *child = spawn_helper("sleep", "10000");
+    test_child *child = spawn_helper("sleep", "10000");
     CHECK(child != NULL);
-    CHECK_INT(SP_OK, sp_terminate(child));
+    CHECK_INT(SP_OK, sp_terminate(child->process, &child->os_error));
     int exit_code = -1, term_signal = -1;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
     EXPECT_STOPPED(exit_code, term_signal, 15);
-    sp_release(child);
+    release(child);
 }
 
 static void killed_child_ends(void) {
-    sp_child *child = spawn_helper("sleep", "10000");
+    test_child *child = spawn_helper("sleep", "10000");
     CHECK(child != NULL);
-    CHECK_INT(SP_OK, sp_kill(child));
+    CHECK_INT(SP_OK, sp_kill(child->process, &child->os_error));
     int exit_code = -1, term_signal = -1;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
     EXPECT_STOPPED(exit_code, term_signal, 9);
-    sp_release(child);
-}
-
-static void stopping_an_exited_child_is_harmless(void) {
-    sp_child *child = spawn_helper("exit", "4");
-    CHECK(child != NULL);
-    int exit_code = -1, term_signal = -1;
-    CHECK(wait_for_exit(child, &exit_code, &term_signal));
-    CHECK_INT(SP_OK, sp_terminate(child));
-    CHECK_INT(SP_OK, sp_kill(child));
-    CHECK_INT(SP_OK, sp_poll_exit(child, &(int){0}, &exit_code, &term_signal));
-    CHECK_INT(4, exit_code);
-    sp_release(child);
+    release(child);
 }
 
 static void child_has_a_pid(void) {
-    sp_child *child = spawn_helper("exit", "0");
+    test_child *child = spawn_helper("exit", "0");
     CHECK(child != NULL);
-    CHECK(sp_pid(child) > 0);
-    sp_release(child);
+    CHECK(sp_pid(child->process) > 0);
+    release(child);
 }
 
 static void os_errors_have_a_message(void) {
@@ -398,35 +400,23 @@ static void os_errors_have_a_message(void) {
 }
 
 static void shim_reports_its_abi_version(void) {
-    CHECK_INT(1, sp_abi_version());
+    CHECK_INT(2, sp_abi_version());
 }
 
 #ifndef _WIN32
 static void child_ends_with_the_given_signal(void) {
-    sp_child *child = spawn_helper("sleep", "10000");
+    test_child *child = spawn_helper("sleep", "10000");
     CHECK(child != NULL);
-    CHECK_INT(SP_OK, sp_signal(child, SIGINT));
+    CHECK_INT(SP_OK, sp_signal(child->process, SIGINT, &child->os_error));
     int exit_code = -1, term_signal = -1;
     CHECK(wait_for_exit(child, &exit_code, &term_signal));
     CHECK_INT(SIGINT, term_signal);
-    sp_release(child);
-}
-
-static void released_running_child_does_not_stay_a_zombie(void) {
-    sp_child *child = spawn_helper("sleep", "50");
-    CHECK(child != NULL);
-    pid_t pid = (pid_t)sp_pid(child);
-    sp_release(child);
-    sleep_ms(300); /* it has ended by now */
-    sp_release(spawn_helper("exit", "0")); /* any later use of the shim collects it */
-    int status;
-    CHECK_INT(-1, waitpid(pid, &status, WNOHANG));
-    CHECK_INT(ECHILD, errno);
+    release(child);
 }
 
 static void child_does_not_inherit_an_ignored_sigpipe(void) {
     void (*previous)(int) = signal(SIGPIPE, SIG_IGN);
-    sp_child *child = spawn_helper("sigpipe", "");
+    test_child *child = spawn_helper("sigpipe", "");
     signal(SIGPIPE, previous);
     CHECK(stdout_equals(child, "default"));
 }
@@ -448,19 +438,44 @@ static void program_is_found_without_its_extension(void) {
 }
 
 static void sending_a_signal_is_not_supported(void) {
-    sp_child *child = spawn_helper("sleep", "100");
+    test_child *child = spawn_helper("sleep", "100");
     CHECK(child != NULL);
-    CHECK_INT(SP_ERROR, sp_signal(child, 2));
-    sp_release(child);
+    CHECK_INT(SP_ERROR, sp_signal(child->process, 2, &child->os_error));
+    release(child);
 }
 #endif
+
+static void only_piped_streams_are_handed_to_the_caller(void) {
+    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .wirings = {SP_NULL, SP_PIPE, SP_INHERIT}});
+    CHECK(child != NULL);
+    CHECK(child->streams[SP_STDIN] == SP_NO_STREAM);
+    CHECK(child->streams[SP_STDOUT] != SP_NO_STREAM);
+    CHECK(child->streams[SP_STDERR] == SP_NO_STREAM);
+    release(child);
+}
+
+static void merged_stderr_is_not_handed_to_the_caller(void) {
+    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .flags = SP_MERGE_STDERR});
+    CHECK(child != NULL);
+    CHECK(child->streams[SP_STDERR] == SP_NO_STREAM);
+    release(child);
+}
+
+static void closing_an_output_stream_makes_it_unreadable(void) {
+    test_child *child = spawn_helper("sleep", "100");
+    CHECK(child != NULL);
+    CHECK_INT(SP_OK, sp_close(child->streams[SP_STDOUT], NULL, 0, &child->os_error));
+    char byte;
+    CHECK_INT(SP_ERROR, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
+    child->streams[SP_STDOUT] = SP_NO_STREAM;
+    release(child);
+}
 
 int main(int argc, char **argv) {
     if (argc < 2) { printf("usage: sp_tests <path to sp_test_helper>\n"); return 2; }
     helper = argv[1];
     RUN(child_exit_code_is_reported);
     RUN(spawning_a_missing_program_fails_with_the_os_error);
-    RUN(exit_status_stays_available_after_first_report);
     RUN(running_child_is_not_reported_as_exited);
     RUN(stdout_of_child_can_be_read_until_its_end);
     RUN(reading_a_silent_running_child_would_block);
@@ -481,7 +496,6 @@ int main(int argc, char **argv) {
     RUN(a_child_does_not_hold_the_streams_of_another);
     RUN(terminated_child_ends);
     RUN(killed_child_ends);
-    RUN(stopping_an_exited_child_is_harmless);
     RUN(child_has_a_pid);
     RUN(os_errors_have_a_message);
     RUN(shim_reports_its_abi_version);
@@ -492,8 +506,10 @@ int main(int argc, char **argv) {
 #else
     RUN(inherited_stdout_is_the_stdout_of_the_spawner);
     RUN(child_ends_with_the_given_signal);
-    RUN(released_running_child_does_not_stay_a_zombie);
     RUN(child_does_not_inherit_an_ignored_sigpipe);
 #endif
+    RUN(only_piped_streams_are_handed_to_the_caller);
+    RUN(merged_stderr_is_not_handed_to_the_caller);
+    RUN(closing_an_output_stream_makes_it_unreadable);
     return sp_test_summary();
 }

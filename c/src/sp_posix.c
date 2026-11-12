@@ -1,4 +1,4 @@
-/* POSIX backend (macOS, Linux). */
+/* POSIX backend (macOS, Linux). A process identifier is the pid, a stream identifier the file descriptor. */
 #define _GNU_SOURCE
 #include "subprocess_shim.h"
 
@@ -20,20 +20,16 @@ extern char **environ;
 #define FIRST_FD_ABOVE_STANDARD_STREAMS 3
 #define MERGED_INTO_STDOUT -1 /* internal Stream Wiring of stderr under SP_MERGE_STDERR */
 
-struct sp_child {
-    pid_t pid;
-    int stream_fds[STREAM_COUNT]; /* the image's end of each piped Stream, or NO_FD */
-    int exited;
-    int exit_code;
-    int term_signal;
-    int os_error;
-};
-
 /* Both ends of one Stream while a spawn is being prepared. */
 typedef struct {
     int child_end;
     int image_end;
 } stream_ends;
+
+static int fail(int *os_error, int error) {
+    *os_error = error;
+    return SP_ERROR;
+}
 
 static void close_fd(int *fd) {
     if (*fd != NO_FD) close(*fd);
@@ -45,29 +41,6 @@ static void close_ends(stream_ends ends[STREAM_COUNT]) {
         close_fd(&ends[stream].child_end);
         close_fd(&ends[stream].image_end);
     }
-}
-
-/* Children released while still running. They are collected on later calls so none stays a zombie. */
-static pid_t *released_pids;
-static size_t released_count, released_capacity;
-
-static void collect_released_children(void) {
-    size_t still_running = 0;
-    for (size_t i = 0; i < released_count; i++) {
-        if (waitpid(released_pids[i], NULL, WNOHANG) == 0) released_pids[still_running++] = released_pids[i];
-    }
-    released_count = still_running;
-}
-
-static void remember_released_child(pid_t pid) {
-    if (released_count == released_capacity) {
-        size_t capacity = released_capacity ? released_capacity * 2 : 8;
-        pid_t *grown = realloc(released_pids, capacity * sizeof *grown);
-        if (!grown) return; /* out of memory: this one child may stay a zombie */
-        released_pids = grown;
-        released_capacity = capacity;
-    }
-    released_pids[released_count++] = pid;
 }
 
 /* A descriptor numbered 0-2 would be clobbered while the child's standard streams are set up. */
@@ -179,10 +152,10 @@ static int restore_default_signals(posix_spawnattr_t *attributes) {
     return error;
 }
 
-/* Hands the image's ends of the Streams over to the Child Process. */
-static void adopt_streams(sp_child *child, stream_ends ends[STREAM_COUNT]) {
+/* Hands the caller's ends of the Streams over to the caller. */
+static void hand_over_streams(stream_ends ends[STREAM_COUNT], sp_id streams[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        child->stream_fds[stream] = ends[stream].image_end;
+        streams[stream] = ends[stream].image_end == NO_FD ? SP_NO_STREAM : ends[stream].image_end;
         ends[stream].image_end = NO_FD;
     }
 }
@@ -223,47 +196,39 @@ static int spawn_with_setup(spawn_setup *setup, const char *program, const char 
 
 int sp_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, sp_child **out, int *os_error) {
+             int flags, sp_id *process, sp_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
                                        flags & SP_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_FD, NO_FD}, {NO_FD, NO_FD}, {NO_FD, NO_FD}};
     spawn_setup setup;
-    sp_child *child = calloc(1, sizeof *child);
+    pid_t pid = 0;
 
-    collect_released_children();
-    int error = child ? init_setup(&setup) : ENOMEM;
+    int error = init_setup(&setup);
     if (!error) {
-        error = spawn_with_setup(&setup, program, argv, envp, cwd, wirings, ends, &child->pid);
+        error = spawn_with_setup(&setup, program, argv, envp, cwd, wirings, ends, &pid);
         destroy_setup(&setup);
     }
     if (error) {
         close_ends(ends);
-        free(child);
-        *os_error = error;
-        return SP_ERROR;
+        return fail(os_error, error);
     }
-    adopt_streams(child, ends);
+    *process = pid;
+    hand_over_streams(ends, streams);
     close_ends(ends);
-    *out = child;
     return SP_OK;
 }
 
-static int fail(sp_child *child, int os_error) {
-    child->os_error = os_error;
-    return SP_ERROR;
-}
-
 /* Answers the transfer outcome for a failed read() or write(). */
-static int transfer_failure(sp_child *child) {
-    return errno == EAGAIN || errno == EWOULDBLOCK ? SP_WOULD_BLOCK : fail(child, errno);
+static int transfer_failure(int *os_error) {
+    return errno == EAGAIN || errno == EWOULDBLOCK ? SP_WOULD_BLOCK : fail(os_error, errno);
 }
 
-int sp_read(sp_child *child, int stream, void *bytes, int capacity) {
+int sp_read(sp_id stream, void *bytes, int capacity, int *os_error) {
     for (;;) {
-        ssize_t count = read(child->stream_fds[stream], bytes, (size_t)capacity);
+        ssize_t count = read((int)stream, bytes, (size_t)capacity);
         if (count > 0) return (int)count;
         if (count == 0) return SP_EOF;
-        if (errno != EINTR) return transfer_failure(child);
+        if (errno != EINTR) return transfer_failure(os_error);
     }
 }
 
@@ -290,74 +255,61 @@ static ssize_t write_without_sigpipe(int fd, const void *bytes, size_t count) {
 }
 #endif
 
-int sp_write(sp_child *child, const void *bytes, int count) {
+/* A pipe needs no memory between two writes. */
+int sp_write_state_size(void) {
+    return 0;
+}
+
+int sp_write(sp_id stream, void *write_state, const void *bytes, int count, int *os_error) {
+    (void)write_state;
     for (;;) {
-        ssize_t written = write_without_sigpipe(child->stream_fds[SP_STDIN], bytes, (size_t)count);
+        ssize_t written = write_without_sigpipe((int)stream, bytes, (size_t)count);
         if (written >= 0) return (int)written;
-        if (errno != EINTR) return transfer_failure(child);
+        if (errno != EINTR) return transfer_failure(os_error);
     }
 }
 
-int sp_close_stdin(sp_child *child) {
-    close_fd(&child->stream_fds[SP_STDIN]);
-    return SP_OK;
+/* Nothing accepted by sp_write is ever still on its way: closing never has to wait. */
+int sp_close(sp_id stream, void *write_state, int force, int *os_error) {
+    (void)write_state;
+    (void)force;
+    return close((int)stream) < 0 ? fail(os_error, errno) : SP_OK;
 }
 
-int sp_os_error(sp_child *child) {
-    return child->os_error;
-}
-
-/* Collects the Exit Status once the Child Process has ended; afterwards the pid must not be used. */
-static int reap_if_exited(sp_child *child) {
-    if (child->exited) return SP_OK;
+int sp_poll_exit(sp_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
     int status;
-    pid_t reaped = waitpid(child->pid, &status, WNOHANG);
-    if (reaped < 0) return SP_ERROR;
-    if (reaped == child->pid) {
-        child->exited = 1;
-        child->exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-        child->term_signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    pid_t reaped = waitpid((pid_t)process, &status, WNOHANG);
+    if (reaped < 0) return fail(os_error, errno);
+    *exited = reaped != 0;
+    if (*exited) {
+        *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+        *term_signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
     }
     return SP_OK;
 }
 
-int sp_poll_exit(sp_child *child, int *exited, int *exit_code, int *term_signal) {
-    if (reap_if_exited(child) != SP_OK) return fail(child, errno);
-    *exited = child->exited;
-    if (child->exited) {
-        *exit_code = child->exit_code;
-        *term_signal = child->term_signal;
-    }
-    return SP_OK;
+int sp_signal(sp_id process, int signal_number, int *os_error) {
+    return kill((pid_t)process, signal_number) < 0 ? fail(os_error, errno) : SP_OK;
 }
 
-/* A reaped pid may already belong to an unrelated process, so only a child not yet reaped is signalled. */
-int sp_signal(sp_child *child, int signal_number) {
-    if (reap_if_exited(child) != SP_OK) return fail(child, errno);
-    if (child->exited) return SP_OK;
-    return kill(child->pid, signal_number) < 0 ? fail(child, errno) : SP_OK;
+int sp_terminate(sp_id process, int *os_error) {
+    return sp_signal(process, SIGTERM, os_error);
 }
 
-int sp_terminate(sp_child *child) {
-    return sp_signal(child, SIGTERM);
+int sp_kill(sp_id process, int *os_error) {
+    return sp_signal(process, SIGKILL, os_error);
 }
 
-int sp_kill(sp_child *child) {
-    return sp_signal(child, SIGKILL);
+long sp_pid(sp_id process) {
+    return (long)process;
 }
 
-long sp_pid(sp_child *child) {
-    return (long)child->pid;
+/* A pid is only a number: there is nothing to give back. */
+void sp_release(sp_id process) {
+    (void)process;
 }
 
 int sp_error_message(int os_error, char *message, int capacity) {
     snprintf(message, (size_t)capacity, "%s", strerror(os_error));
     return SP_OK;
-}
-
-void sp_release(sp_child *child) {
-    for (int stream = 0; stream < STREAM_COUNT; stream++) close_fd(&child->stream_fds[stream]);
-    collect_released_children();
-    if (reap_if_exited(child) == SP_OK && !child->exited) remember_released_child(child->pid);
-    free(child);
 }

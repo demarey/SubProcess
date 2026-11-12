@@ -1,5 +1,7 @@
-/* Windows backend. No threads: output is read after peeking how much is available, and stdin is an
- * overlapped named pipe (see docs/adr/0002-no-threads-windows-overlapped-stdin.md). */
+/* Windows backend. A process identifier is the process HANDLE, a stream identifier the pipe HANDLE.
+ * No threads: output is read after peeking how much is available, and stdin is an overlapped named
+ * pipe whose write in flight lives in memory the caller provides
+ * (see docs/adr/0002-no-threads-windows-overlapped-stdin.md). */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0600
 #endif
@@ -17,17 +19,13 @@
 #define STDIN_PIPE_BUFFER_SIZE 65536
 #define FORCED_EXIT_CODE 1 /* the exit code of a Child Process stopped by sp_terminate or sp_kill */
 
-struct sp_child {
-    HANDLE process;
-    DWORD pid;
-    HANDLE stream_handles[STREAM_COUNT]; /* the image's end of each piped Stream, or NO_HANDLE */
-    int exited;
-    int exit_code;
-    int os_error;
-    OVERLAPPED write_state;
-    char *write_bytes;  /* the bytes of the write in flight; owned by the shim */
-    int write_in_flight;
-};
+/* What one stdin stream needs between two calls. The caller provides it, filled with zeros, at an
+ * address that never changes: the operating system writes into it while a write is in flight. */
+typedef struct {
+    OVERLAPPED overlapped;
+    int in_flight;
+    char bytes[STDIN_PIPE_BUFFER_SIZE]; /* the bytes of the write in flight */
+} write_state;
 
 /* Both ends of one Stream while a spawn is being prepared. */
 typedef struct {
@@ -36,6 +34,14 @@ typedef struct {
 } stream_ends;
 
 /* --- small helpers ----------------------------------------------------- */
+
+static HANDLE as_handle(sp_id id) {
+    return (HANDLE)(intptr_t)id;
+}
+
+static sp_id as_id(HANDLE handle) {
+    return (sp_id)(intptr_t)handle;
+}
 
 static void close_handle(HANDLE *handle) {
     if (*handle != NO_HANDLE && *handle != INVALID_HANDLE_VALUE) CloseHandle(*handle);
@@ -49,8 +55,8 @@ static void close_ends(stream_ends ends[STREAM_COUNT]) {
     }
 }
 
-static int fail(sp_child *child, DWORD os_error) {
-    child->os_error = (int)os_error;
+static int fail(int *os_error, DWORD error) {
+    *os_error = (int)error;
     return SP_ERROR;
 }
 
@@ -416,47 +422,40 @@ static DWORD create_process(const spawn_strings *strings, spawn_setup *setup, in
     return 0;
 }
 
-/* Hands the image's ends of the Streams over to the Child Process. */
-static void adopt_streams(sp_child *child, stream_ends ends[STREAM_COUNT]) {
+/* Hands the caller's ends of the Streams over to the caller. */
+static void hand_over_streams(stream_ends ends[STREAM_COUNT], sp_id streams[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        child->stream_handles[stream] = ends[stream].image_end;
+        streams[stream] = ends[stream].image_end == NO_HANDLE ? SP_NO_STREAM : as_id(ends[stream].image_end);
         ends[stream].image_end = NO_HANDLE;
     }
 }
 
 int sp_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, sp_child **out, int *os_error) {
+             int flags, sp_id *process, sp_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
                                        flags & SP_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}};
     spawn_strings strings;
     spawn_setup setup;
-    PROCESS_INFORMATION process = {0};
-    sp_child *child = calloc(1, sizeof *child);
+    PROCESS_INFORMATION created = {0};
 
     memset(&setup, 0, sizeof setup);
-    DWORD error = child ? convert_strings(&strings, program, argv, envp, cwd) : ERROR_NOT_ENOUGH_MEMORY;
-    if (child && !(child->write_state.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL)) && !error) error = GetLastError();
+    DWORD error = convert_strings(&strings, program, argv, envp, cwd);
     if (!error) error = open_streams(wirings, ends);
     if (!error) error = init_setup(&setup, wirings, ends);
-    if (!error) error = create_process(&strings, &setup, flags, &process);
+    if (!error) error = create_process(&strings, &setup, flags, &created);
     destroy_setup(&setup);
-    if (child) free_strings(&strings);
+    free_strings(&strings);
 
     if (error) {
         close_ends(ends);
-        if (child) close_handle(&child->write_state.hEvent);
-        free(child);
-        *os_error = (int)error;
-        return SP_ERROR;
+        return fail(os_error, error);
     }
-    CloseHandle(process.hThread);
-    child->process = process.hProcess;
-    child->pid = process.dwProcessId;
-    adopt_streams(child, ends);
+    CloseHandle(created.hThread);
+    *process = as_id(created.hProcess);
+    hand_over_streams(ends, streams);
     close_ends(ends);
-    *out = child;
     return SP_OK;
 }
 
@@ -466,111 +465,123 @@ static int is_end_of_pipe(DWORD os_error) {
     return os_error == ERROR_BROKEN_PIPE || os_error == ERROR_HANDLE_EOF;
 }
 
-int sp_read(sp_child *child, int stream, void *bytes, int capacity) {
-    HANDLE pipe = child->stream_handles[stream];
+int sp_read(sp_id stream, void *bytes, int capacity, int *os_error) {
+    HANDLE pipe = as_handle(stream);
     DWORD available = 0, count = 0;
-    if (stream == SP_STDIN || pipe == NO_HANDLE) return fail(child, ERROR_INVALID_HANDLE);
+    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
     if (!PeekNamedPipe(pipe, NULL, 0, NULL, &available, NULL))
-        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(child, GetLastError());
+        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(os_error, GetLastError());
     if (available == 0) return SP_WOULD_BLOCK;
     if (available > (DWORD)capacity) available = (DWORD)capacity;
     if (!ReadFile(pipe, bytes, available, &count, NULL))
-        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(child, GetLastError());
+        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(os_error, GetLastError());
     return (int)count;
 }
 
+int sp_write_state_size(void) {
+    return (int)sizeof(write_state);
+}
+
 /* Answers SP_OK once no write is in flight, SP_WOULD_BLOCK while one is, SP_ERROR if it failed. */
-static int settle_write_in_flight(sp_child *child) {
+static int settle_write_in_flight(HANDLE pipe, write_state *state, int *os_error) {
     DWORD written;
-    if (!child->write_in_flight) return SP_OK;
-    if (!GetOverlappedResult(child->stream_handles[SP_STDIN], &child->write_state, &written, FALSE)) {
+    if (!state->in_flight) return SP_OK;
+    if (!GetOverlappedResult(pipe, &state->overlapped, &written, FALSE)) {
         DWORD error = GetLastError();
         if (error == ERROR_IO_INCOMPLETE) return SP_WOULD_BLOCK;
-        child->write_in_flight = 0;
-        return fail(child, error);
+        state->in_flight = 0;
+        return fail(os_error, error);
     }
-    child->write_in_flight = 0;
+    state->in_flight = 0;
     return SP_OK;
 }
 
 /* The caller's bytes may move or vanish once this call returns, so the write works on a copy. */
-static int start_write(sp_child *child, const void *bytes, DWORD count) {
+static int start_write(HANDLE pipe, write_state *state, const void *bytes, DWORD count, int *os_error) {
     DWORD written;
-    char *copy = realloc(child->write_bytes, count);
-    if (!copy) return fail(child, ERROR_NOT_ENOUGH_MEMORY);
-    child->write_bytes = copy;
-    memcpy(copy, bytes, count);
-    ResetEvent(child->write_state.hEvent);
-    if (WriteFile(child->stream_handles[SP_STDIN], copy, count, &written, &child->write_state)) return (int)count;
-    if (GetLastError() != ERROR_IO_PENDING) return fail(child, GetLastError());
-    child->write_in_flight = 1;
-    return (int)count; /* accepted: the shim delivers them */
+    memcpy(state->bytes, bytes, count);
+    memset(&state->overlapped, 0, sizeof state->overlapped);
+    if (WriteFile(pipe, state->bytes, count, &written, &state->overlapped)) return (int)count;
+    if (GetLastError() != ERROR_IO_PENDING) return fail(os_error, GetLastError());
+    state->in_flight = 1;
+    return (int)count; /* accepted: the operating system delivers them from the copy */
 }
 
-int sp_write(sp_child *child, const void *bytes, int count) {
-    if (child->stream_handles[SP_STDIN] == NO_HANDLE) return fail(child, ERROR_INVALID_HANDLE);
-    int settled = settle_write_in_flight(child);
+int sp_write(sp_id stream, void *write_state_memory, const void *bytes, int count, int *os_error) {
+    HANDLE pipe = as_handle(stream);
+    write_state *state = write_state_memory;
+    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
+    if (!state) return fail(os_error, ERROR_INVALID_PARAMETER);
+    int settled = settle_write_in_flight(pipe, state, os_error);
     if (settled != SP_OK) return settled;
     if (count <= 0) return 0;
     if (count > STDIN_PIPE_BUFFER_SIZE) count = STDIN_PIPE_BUFFER_SIZE;
-    return start_write(child, bytes, (DWORD)count);
+    return start_write(pipe, state, bytes, (DWORD)count, os_error);
 }
 
-int sp_close_stdin(sp_child *child) {
-    if (child->stream_handles[SP_STDIN] == NO_HANDLE) return SP_OK;
-    if (settle_write_in_flight(child) == SP_WOULD_BLOCK) return SP_WOULD_BLOCK;
-    close_handle(&child->stream_handles[SP_STDIN]); /* also when the write failed: nobody reads any more */
-    return SP_OK;
+/* Stops the write in flight and waits until the operating system no longer uses its memory. */
+static void drop_write_in_flight(HANDLE pipe, write_state *state) {
+    DWORD written;
+    CancelIo(pipe);
+    GetOverlappedResult(pipe, &state->overlapped, &written, TRUE);
+    state->in_flight = 0;
+}
+
+int sp_close(sp_id stream, void *write_state_memory, int force, int *os_error) {
+    HANDLE pipe = as_handle(stream);
+    write_state *state = write_state_memory;
+    int ignored_error;
+    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
+    if (state && settle_write_in_flight(pipe, state, &ignored_error) == SP_WOULD_BLOCK) {
+        if (!force) return SP_WOULD_BLOCK;
+        drop_write_in_flight(pipe, state);
+    }
+    return CloseHandle(pipe) ? SP_OK : fail(os_error, GetLastError());
 }
 
 /* --- exit and stopping ------------------------------------------------- */
 
-static int observe_exit(sp_child *child) {
-    DWORD exit_code;
-    if (child->exited) return SP_OK;
-    DWORD state = WaitForSingleObject(child->process, 0);
-    if (state == WAIT_TIMEOUT) return SP_OK;
-    if (state != WAIT_OBJECT_0 || !GetExitCodeProcess(child->process, &exit_code)) return fail(child, GetLastError());
-    child->exited = 1;
-    child->exit_code = (int)exit_code;
+int sp_poll_exit(sp_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
+    DWORD code;
+    DWORD state = WaitForSingleObject(as_handle(process), 0);
+    if (state == WAIT_TIMEOUT) {
+        *exited = 0;
+        return SP_OK;
+    }
+    if (state != WAIT_OBJECT_0 || !GetExitCodeProcess(as_handle(process), &code)) return fail(os_error, GetLastError());
+    *exited = 1;
+    *exit_code = (int)code;
+    *term_signal = 0; /* Windows has no signals */
     return SP_OK;
 }
 
-int sp_poll_exit(sp_child *child, int *exited, int *exit_code, int *term_signal) {
-    if (observe_exit(child) != SP_OK) return SP_ERROR;
-    *exited = child->exited;
-    if (child->exited) {
-        *exit_code = child->exit_code;
-        *term_signal = 0; /* Windows has no signals */
-    }
-    return SP_OK;
+static int has_ended(HANDLE process) {
+    return WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
 }
 
 /* Windows cannot ask a process without a window to stop: terminating is always forced. */
-int sp_kill(sp_child *child) {
-    if (observe_exit(child) != SP_OK) return SP_ERROR;
-    if (child->exited) return SP_OK;
-    if (TerminateProcess(child->process, FORCED_EXIT_CODE)) return SP_OK;
+int sp_kill(sp_id process, int *os_error) {
+    if (TerminateProcess(as_handle(process), FORCED_EXIT_CODE)) return SP_OK;
     DWORD error = GetLastError();
-    if (observe_exit(child) == SP_OK && child->exited) return SP_OK; /* it ended in the meantime */
-    return fail(child, error);
+    return has_ended(as_handle(process)) ? SP_OK : fail(os_error, error); /* it may have ended by itself */
 }
 
-int sp_terminate(sp_child *child) {
-    return sp_kill(child);
+int sp_terminate(sp_id process, int *os_error) {
+    return sp_kill(process, os_error);
 }
 
-int sp_signal(sp_child *child, int signal_number) {
+int sp_signal(sp_id process, int signal_number, int *os_error) {
+    (void)process;
     (void)signal_number;
-    return fail(child, ERROR_NOT_SUPPORTED);
+    return fail(os_error, ERROR_NOT_SUPPORTED);
 }
 
-long sp_pid(sp_child *child) {
-    return (long)child->pid;
+long sp_pid(sp_id process) {
+    return (long)GetProcessId(as_handle(process));
 }
 
-int sp_os_error(sp_child *child) {
-    return child->os_error;
+void sp_release(sp_id process) {
+    CloseHandle(as_handle(process));
 }
 
 int sp_error_message(int os_error, char *message, int capacity) {
@@ -582,17 +593,4 @@ int sp_error_message(int os_error, char *message, int capacity) {
     if (length == 0 || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, message, capacity, NULL, NULL))
         snprintf(message, (size_t)capacity, "Windows error %d", os_error);
     return SP_OK;
-}
-
-void sp_release(sp_child *child) {
-    if (child->write_in_flight) {
-        DWORD written;
-        CancelIo(child->stream_handles[SP_STDIN]);
-        GetOverlappedResult(child->stream_handles[SP_STDIN], &child->write_state, &written, TRUE);
-    }
-    for (int stream = 0; stream < STREAM_COUNT; stream++) close_handle(&child->stream_handles[stream]);
-    close_handle(&child->write_state.hEvent);
-    close_handle(&child->process);
-    free(child->write_bytes);
-    free(child);
 }
