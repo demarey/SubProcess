@@ -11,6 +11,7 @@ Class {
 	#name : 'SPChildInput',
 	#superclass : 'Object',
 	#instVars : [
+		'stream',
 		'unsent',
 		'sentCount',
 		'closeRequested',
@@ -22,29 +23,13 @@ Class {
 	#package : 'Subprocess'
 }
 
-{ #category : 'instance creation' }
-SPChildInput class >> closed [
-	"An input nothing can be written to, because it is not piped to the image"
-
-	^ self new setClosed
-]
-
-{ #category : 'instance creation' }
-SPChildInput class >> wiredIf: isPiped [
-
-	^ isPiped
-		  ifTrue: [ self new ]
-		  ifFalse: [ self closed ]
-]
-
 { #category : 'servicing' }
 SPChildInput >> abandon [
-	"The image is no longer attached to the Child Process: nothing can be written any more"
+	"My stream identifier is no longer valid: forget it without touching the Shim"
 
 	monitor critical: [
-		self breakBecause: 'The child process is no longer attached'.
-		closed := true.
-		monitor signalAll ]
+		stream := nil.
+		self stopAccepting ]
 ]
 
 { #category : 'private' }
@@ -61,24 +46,6 @@ SPChildInput >> close [
 	"End the input of the Child Process, once everything written so far has been accepted. Does not wait."
 
 	monitor critical: [ closeRequested := true ]
-]
-
-{ #category : 'private' }
-SPChildInput >> closeOn: aHandle of: aShim [
-	"Answer whether I am closed now: the Shim may still be delivering what it accepted"
-
-	^ closed := aShim closeStdin: aHandle
-]
-
-{ #category : 'servicing' }
-SPChildInput >> flushTo: aHandle of: aShim [
-	"Sent by the Poller. Answer whether anything happened."
-
-	^ monitor critical: [
-		  | progressed |
-		  progressed := self hasWork and: [ self sendTo: aHandle of: aShim ].
-		  progressed ifTrue: [ monitor signalAll ].
-		  progressed ]
 ]
 
 { #category : 'testing' }
@@ -137,24 +104,78 @@ SPChildInput >> refuseIfUnwritable [
 	(closed or: [ closeRequested ]) ifTrue: [ SPBrokenPipe signal: 'stdin is closed' ]
 ]
 
+{ #category : 'instance creation' }
+SPChildInput class >> stream: aStreamIdOrNil [
+	"nil for a stdin that is not piped to the image: nothing can be written to it"
+
+	^ self new setStream: aStreamIdOrNil
+]
+
 { #category : 'private' }
-SPChildInput >> sendTo: aHandle of: aShim [
+SPChildInput >> closeNowOn: aShim [
+
+	stream ifNotNil: [ aShim closeNow: stream ].
+	stream := nil.
+	closed := true
+]
+
+{ #category : 'private' }
+SPChildInput >> closeOn: aShim [
+	"Answer whether I am closed now: the Shim may still be delivering what it accepted, and then wants to be asked again"
+
+	closed := aShim close: stream.
+	closed ifTrue: [ stream := nil ].
+	^ closed
+]
+
+{ #category : 'servicing' }
+SPChildInput >> flushTo: aShim [
+	"Sent by the Poller. Answer whether anything happened."
+
+	^ monitor critical: [
+		  | progressed |
+		  progressed := self hasWork and: [ self sendTo: aShim ].
+		  progressed ifTrue: [ monitor signalAll ].
+		  progressed ]
+]
+
+{ #category : 'servicing' }
+SPChildInput >> releaseFrom: aShim [
+	"Nothing more will be written: close my stream, if it is still open"
+
+	monitor critical: [
+		self closeNowOn: aShim.
+		self stopAccepting ]
+]
+
+{ #category : 'private' }
+SPChildInput >> sendTo: aShim [
 	"Answer whether anything happened"
 
 	| accepted |
-	self hasUnsent ifFalse: [ ^ self closeOn: aHandle of: aShim ].
-	accepted := [ aShim write: unsent startingAt: sentCount + 1 to: aHandle ]
+	self hasUnsent ifFalse: [ ^ self closeOn: aShim ].
+	accepted := [ aShim write: unsent startingAt: sentCount + 1 to: stream ]
 		            on: SPBrokenPipe
 		            do: [ :broken |
 			            self breakBecause: broken messageText.
-			            closed := true.
+			            self closeNowOn: aShim.
 			            ^ true ].
 	sentCount := sentCount + accepted.
 	^ accepted > 0
 ]
 
 { #category : 'initialization' }
-SPChildInput >> setClosed [
+SPChildInput >> setStream: aStreamIdOrNil [
 
-	closed := true
+	stream := aStreamIdOrNil.
+	closed := stream isNil
+]
+
+{ #category : 'private' }
+SPChildInput >> stopAccepting [
+	"Fail the waiting writer and every later one"
+
+	self breakBecause: 'The child process is no longer attached'.
+	closed := true.
+	monitor signalAll
 ]

@@ -43,7 +43,7 @@ SPSystem class >> startUp: isImageStarting [
 	isImageStarting ifFalse: [ ^ self ].
 	Default ifNotNil: [ :system | system abandonChildren ].
 	Default := nil.
-	SPLibrary uniqueInstance forgetReleased
+	SPLibrary uniqueInstance sessionStarted
 ]
 
 { #category : 'spawning' }
@@ -93,9 +93,9 @@ SPSystem >> shim [
 { #category : 'spawning' }
 SPSystem >> spawn: aCommand [
 
-	| handle child |
-	handle := shim spawn: aCommand environment: (aCommand environmentFrom: self environmentVariables).
-	child := SPChildProcess handle: handle shim: shim command: aCommand.
+	| identifiers child |
+	identifiers := shim spawn: aCommand environment: (aCommand environmentFrom: self environmentVariables).
+	child := SPChildProcess identifiers: identifiers shim: shim.
 	poller add: child.
 	^ child
 ]

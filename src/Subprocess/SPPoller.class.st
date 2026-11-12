@@ -32,7 +32,7 @@ SPPoller class >> shortestDelay [
 
 { #category : 'removing' }
 SPPoller >> abandonChildren [
-	"Forget every Child Process without touching the Shim: their handles are no longer valid"
+	"Forget every Child Process without touching the Shim: their identifiers are no longer valid"
 
 	| abandoned |
 	abandoned := mutex critical: [ children copy ].

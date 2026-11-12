@@ -1,5 +1,7 @@
 "
 I stand in for the Shim in tests: I spawn SPFakeChild objects instead of operating-system processes, so a test can script exactly what a Child Process does and when.
+
+Like the real Shim I keep nothing about a child: the identifiers I hand out are the fake child itself and an SPFakeStream per piped Stream. Unlike the real Shim, a fake child signals an error when it is used in a way the real one forbids — asked for its exit again, signalled after its exit, read after close — so every test also checks those rules.
 "
 Class {
 	#name : 'SPFakeShim',
@@ -13,21 +15,34 @@ Class {
 }
 
 { #category : 'shim' }
-SPFakeShim >> closeStdin: aFakeChild [
+SPFakeShim >> close: aFakeStream [
+	"Answer whether it is closed now"
 
-	^ aFakeChild closeStdin
+	^ aFakeStream child close: aFakeStream number
+]
+
+{ #category : 'shim' }
+SPFakeShim >> closeNow: aFakeStream [
+
+	aFakeStream child closeNow: aFakeStream number
 ]
 
 { #category : 'shim' }
 SPFakeShim >> exitStatusOf: aFakeChild [
 
-	^ aFakeChild exitStatus
+	^ aFakeChild reportExit
 ]
 
 { #category : 'scripting' }
 SPFakeShim >> failSpawningWith: aMessage [
 
 	spawnFailure := aMessage
+]
+
+{ #category : 'shim' }
+SPFakeShim >> forget: aFakeChild [
+
+	aFakeChild beForgotten
 ]
 
 { #category : 'initialization' }
@@ -56,15 +71,15 @@ SPFakeShim >> pidOf: aFakeChild [
 ]
 
 { #category : 'shim' }
-SPFakeShim >> read: aStreamNumber of: aFakeChild [
+SPFakeShim >> read: aFakeStream [
 
-	^ aFakeChild read: aStreamNumber
+	^ aFakeStream child read: aFakeStream number
 ]
 
 { #category : 'shim' }
 SPFakeShim >> release: aFakeChild [
 
-	aFakeChild release
+	aFakeChild beReleased
 ]
 
 { #category : 'shim' }
@@ -77,7 +92,7 @@ SPFakeShim >> signal: aNumber to: aFakeChild [
 SPFakeShim >> spawn: aCommand environment: anEnvironment [
 
 	spawnFailure ifNotNil: [ SPSpawnFailed signal: spawnFailure ].
-	^ children add: (SPFakeChild command: aCommand environment: anEnvironment)
+	^ (children add: (SPFakeChild command: aCommand environment: anEnvironment)) identifiers
 ]
 
 { #category : 'shim' }
@@ -87,7 +102,7 @@ SPFakeShim >> terminate: aFakeChild [
 ]
 
 { #category : 'shim' }
-SPFakeShim >> write: bytes startingAt: anIndex to: aFakeChild [
+SPFakeShim >> write: bytes startingAt: anIndex to: aFakeStream [
 
-	^ aFakeChild accept: (bytes allButFirst: anIndex - 1)
+	^ aFakeStream child accept: (bytes allButFirst: anIndex - 1)
 ]

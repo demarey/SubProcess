@@ -1,9 +1,11 @@
 "
-I am the Shim: the C library `subprocess_shim` that performs the operating-system calls. I am the only class that knows its functions (see c/include/subprocess_shim.h); everybody else talks to me in terms of Commands, handles, bytes and Exit Statuses.
+I am the Shim: the C library `subprocess_shim` that performs the operating-system calls. I am the only class that knows its functions (see c/include/subprocess_shim.h); everybody else talks to me in terms of Commands, identifiers, bytes and Exit Statuses.
 
 None of my calls ever waits, so calling me never freezes the image.
 
-The C library is stateless: it keeps nothing between two calls. What it identifies a Child Process by is held here, in an SPShimHandle per child. I also remember the processes that were released while still running, and collect them once they have ended.
+The C library is stateless: it keeps nothing between two calls. Spawning answers the identifiers of the process and of its piped Streams; their owners — SPChildProcess, SPChildInput, SPChildOutput — hold them and pass them back to me.
+
+I keep only what belongs to no single owner: the processes that were released while still running, which I collect once they have ended, and the memory the C library needs between two writes to a stdin (on Windows; none elsewhere), which is an FFI matter the rest of the code never sees.
 
 The library file is looked up by UFFI, first of all next to the image.
 "
@@ -13,7 +15,8 @@ Class {
 	#instVars : [
 		'readBuffer',
 		'osError',
-		'released'
+		'released',
+		'writeStates'
 	],
 	#category : 'Subprocess',
 	#package : 'Subprocess'
@@ -38,29 +41,6 @@ SPLibrary class >> transferSize [
 	"How many bytes one read or write moves at most"
 
 	^ 65536
-]
-
-{ #category : 'private' }
-SPLibrary >> close: aStreamNumber of: aHandle force: aBoolean [
-	"Answer whether the stream is closed now. Unless forced, the Shim may still be delivering bytes it accepted and want to be asked again."
-
-	| outcome |
-	(aHandle hasStream: aStreamNumber) ifFalse: [ ^ true ].
-	outcome := self
-		           sp_close: (aHandle streamAt: aStreamNumber)
-		           writeState: (self writeStateOf: aHandle for: aStreamNumber)
-		           force: (aBoolean ifTrue: [ 1 ] ifFalse: [ 0 ])
-		           osError: self osError.
-	outcome = self wouldBlock ifTrue: [ ^ false ].
-	aHandle forgetStream: aStreamNumber.
-	^ true
-]
-
-{ #category : 'shim' }
-SPLibrary >> closeStdin: aHandle [
-	"Answer whether stdin is closed now; if not, ask again later"
-
-	^ self close: self stdin of: aHandle force: false
 ]
 
 { #category : 'released children' }
@@ -92,28 +72,11 @@ SPLibrary >> ensureCompatible [
 	self ensureAbiVersion: self class abiVersion
 ]
 
-{ #category : 'shim' }
-SPLibrary >> exitStatusOf: aHandle [
-	"nil while the Child Process runs"
-
-	| status |
-	status := self pollExitOf: aHandle process.
-	status ifNotNil: [ aHandle markExitReported ].
-	^ status
-]
-
 { #category : 'private' }
 SPLibrary >> flagsOf: aCommand [
 
 	^ (aCommand mergesStderr ifTrue: [ self mergeStderrFlag ] ifFalse: [ 0 ])
 	  + (aCommand showsConsole ifTrue: [ self showConsoleFlag ] ifFalse: [ 0 ])
-]
-
-{ #category : 'released children' }
-SPLibrary >> forgetReleased [
-	"The image was restarted: the remembered processes belong to another session"
-
-	released := nil
 ]
 
 { #category : 'private' }
@@ -130,12 +93,6 @@ SPLibrary >> giveUpIfEnded: aProcessId [
 SPLibrary >> intIn: aHolder [
 
 	^ aHolder int32AtOffset: 0
-]
-
-{ #category : 'shim' }
-SPLibrary >> kill: aHandle [
-
-	self stop: aHandle with: [ :process | self sp_kill: process osError: self osError ]
 ]
 
 { #category : 'private' }
@@ -179,28 +136,10 @@ SPLibrary >> newIntHolder [
 ]
 
 { #category : 'private' }
-SPLibrary >> newWriteStateFor: aStdinId [
-	"The memory the Shim needs between two writes to that stdin: zeros, at an address that never changes. The null pointer if it needs none, or if stdin is not piped."
-
-	| size state |
-	size := self sp_write_state_size.
-	(size = 0 or: [ aStdinId = SPShimHandle noStream ]) ifTrue: [ ^ ExternalAddress null ].
-	state := ExternalAddress allocate: size.
-	LibC memCopy: (ByteArray new: size) to: state size: size.
-	^ state
-]
-
-{ #category : 'private' }
 SPLibrary >> osError [
 	"Where the Shim writes the operating-system error code of a call that failed"
 
 	^ osError ifNil: [ osError := self newIntHolder ]
-]
-
-{ #category : 'shim' }
-SPLibrary >> pidOf: aHandle [
-
-	^ self sp_pid: aHandle process
 ]
 
 { #category : 'private' }
@@ -223,37 +162,10 @@ SPLibrary >> pollExitOf: aProcessId [
 		  ifFalse: [ SPExitStatus terminationSignal: (self intIn: terminationSignal) ]
 ]
 
-{ #category : 'shim' }
-SPLibrary >> read: aStreamNumber of: aHandle [
-	"Bytes; none when there is nothing right now; nil once the Stream has ended"
-
-	| count |
-	count := self
-		         sp_read: (aHandle streamAt: aStreamNumber)
-		         into: self readBuffer
-		         capacity: self readBuffer size
-		         osError: self osError.
-	count > 0 ifTrue: [ ^ self readBuffer copyFrom: 1 to: count ].
-	count = self wouldBlock ifTrue: [ ^ #[  ] ].
-	count = self endOfStream ifTrue: [ ^ nil ].
-	^ SPError signal: self lastErrorMessage
-]
-
 { #category : 'private' }
 SPLibrary >> readBuffer [
 
 	^ readBuffer ifNil: [ readBuffer := ByteArray new: self class transferSize ]
-]
-
-{ #category : 'shim' }
-SPLibrary >> release: aHandle [
-	"Give the Child Process up without stopping it. If it still runs it is collected later, see #collectReleased."
-
-	aHandle openStreamNumbers do: [ :each | self close: each of: aHandle force: true ].
-	aHandle isExitReported
-		ifTrue: [ self sp_release: aHandle process ]
-		ifFalse: [ self released add: aHandle process ].
-	self collectReleased
 ]
 
 { #category : 'released children' }
@@ -273,12 +185,6 @@ SPLibrary >> releasedCount [
 SPLibrary >> showConsoleFlag [
 
 	^ 2
-]
-
-{ #category : 'shim' }
-SPLibrary >> signal: aSignalNumber to: aHandle [
-
-	self stop: aHandle with: [ :process | self sp_signal: process number: aSignalNumber osError: self osError ]
 ]
 
 { #category : 'private' }
@@ -368,7 +274,7 @@ SPLibrary >> sp_write_state_size [
 
 { #category : 'shim' }
 SPLibrary >> spawn: aCommand environment: anEnvironment [
-	"Answer the handle of the new Child Process. anEnvironment is its complete environment as 'NAME=value' strings, or nil for the one of the image."
+	"Answer the identifiers of the new Child Process. anEnvironment is its complete environment as 'NAME=value' strings, or nil for the one of the image."
 
 	| arguments processHolder streamsHolder outcome streamIds |
 	self collectReleased.
@@ -389,24 +295,13 @@ SPLibrary >> spawn: aCommand environment: anEnvironment [
 		           streams: streamsHolder
 		           osError: self osError ] ensure: [ arguments free ].
 	outcome = self success ifFalse: [ SPSpawnFailed signal: aCommand program , ': ' , self lastErrorMessage ].
-	streamIds := (0 to: 2) collect: [ :each | streamsHolder int64AtOffset: each * self sizeOfId ].
-	^ SPShimHandle
+	streamIds := (0 to: 2) collect: [ :each | self idOrNil: (streamsHolder int64AtOffset: each * self sizeOfId) ].
+	streamIds first ifNotNil: [ :stdinId | self allocateWriteStateFor: stdinId ].
+	^ SPChildIdentifiers
 		  process: (processHolder int64AtOffset: 0)
-		  streams: streamIds
-		  writeState: (self newWriteStateFor: streamIds first)
-]
-
-{ #category : 'private - constants' }
-SPLibrary >> stdin [
-
-	^ 0
-]
-
-{ #category : 'private' }
-SPLibrary >> stop: aHandle with: aBlock [
-	"A process whose end was reported is not signalled: its identifier may belong to another process by now"
-
-	aHandle isExitReported ifFalse: [ self succeed: (aBlock value: aHandle process) ]
+		  stdin: streamIds first
+		  stdout: streamIds second
+		  stderr: streamIds third
 ]
 
 { #category : 'private' }
@@ -419,12 +314,6 @@ SPLibrary >> succeed: anOutcome [
 SPLibrary >> success [
 
 	^ 0
-]
-
-{ #category : 'shim' }
-SPLibrary >> terminate: aHandle [
-
-	self stop: aHandle with: [ :process | self sp_terminate: process osError: self osError ]
 ]
 
 { #category : 'accessing - platform' }
@@ -445,15 +334,144 @@ SPLibrary >> wouldBlock [
 	^ -1
 ]
 
+{ #category : 'private' }
+SPLibrary >> allocateWriteStateFor: aStdinId [
+	"The memory the C library needs between two writes to that stdin: zeros, outside the Pharo heap, where it never moves. Nothing where it needs none."
+
+	| size state |
+	size := self sp_write_state_size.
+	size = 0 ifTrue: [ ^ self ].
+	state := ExternalAddress allocate: size.
+	LibC memCopy: (ByteArray new: size) to: state size: size.
+	self writeStates at: aStdinId put: state
+]
+
 { #category : 'shim' }
-SPLibrary >> write: bytes startingAt: anIndex to: aHandle [
+SPLibrary >> close: aStreamId [
+	"Answer whether the stream is closed now. If not, bytes accepted by a write are still on their way: ask again later."
+
+	^ self close: aStreamId force: false
+]
+
+{ #category : 'private' }
+SPLibrary >> close: aStreamId force: aBoolean [
+
+	| outcome |
+	outcome := self
+		           sp_close: aStreamId
+		           writeState: (self writeStateOf: aStreamId)
+		           force: (aBoolean ifTrue: [ 1 ] ifFalse: [ 0 ])
+		           osError: self osError.
+	outcome = self wouldBlock ifTrue: [ ^ false ].
+	self freeWriteStateOf: aStreamId.
+	^ true
+]
+
+{ #category : 'shim' }
+SPLibrary >> closeNow: aStreamId [
+	"Close the stream at once, dropping bytes that are still on their way"
+
+	self close: aStreamId force: true
+]
+
+{ #category : 'shim' }
+SPLibrary >> exitStatusOf: aProcessId [
+	"The Exit Status, or nil while the process runs. The exit is reported once: after I answered a status, the process must not be asked again, nor signalled."
+
+	^ self pollExitOf: aProcessId
+]
+
+{ #category : 'shim' }
+SPLibrary >> forget: aProcessId [
+	"Give back the identifier of a process whose exit was reported"
+
+	self sp_release: aProcessId
+]
+
+{ #category : 'private' }
+SPLibrary >> freeWriteStateOf: aStreamId [
+
+	(self writeStates removeKey: aStreamId ifAbsent: [ nil ]) ifNotNil: [ :state | state free ]
+]
+
+{ #category : 'private' }
+SPLibrary >> idOrNil: anId [
+	"nil for SP_NO_STREAM, the identifier of a Stream that is not piped to the image"
+
+	^ anId = self noStream ifFalse: [ anId ]
+]
+
+{ #category : 'shim' }
+SPLibrary >> kill: aProcessId [
+
+	self succeed: (self sp_kill: aProcessId osError: self osError)
+]
+
+{ #category : 'private - constants' }
+SPLibrary >> noStream [
+
+	^ -1
+]
+
+{ #category : 'shim' }
+SPLibrary >> pidOf: aProcessId [
+
+	^ self sp_pid: aProcessId
+]
+
+{ #category : 'shim' }
+SPLibrary >> read: aStreamId [
+	"Bytes; none when there is nothing right now; nil once the Stream has ended"
+
+	| count |
+	count := self
+		         sp_read: aStreamId
+		         into: self readBuffer
+		         capacity: self readBuffer size
+		         osError: self osError.
+	count > 0 ifTrue: [ ^ self readBuffer copyFrom: 1 to: count ].
+	count = self wouldBlock ifTrue: [ ^ #[  ] ].
+	count = self endOfStream ifTrue: [ ^ nil ].
+	^ SPError signal: self lastErrorMessage
+]
+
+{ #category : 'shim' }
+SPLibrary >> release: aProcessId [
+	"Give up a process that may still be running, without stopping it. Nobody will ask for its exit any more, so I do, later: see #collectReleased."
+
+	self released add: aProcessId.
+	self collectReleased
+]
+
+{ #category : 'released children' }
+SPLibrary >> sessionStarted [
+	"The image was restarted: what I remember belongs to another operating-system process. The write memory is not freed, it is gone with that process."
+
+	released := nil.
+	writeStates := nil
+]
+
+{ #category : 'shim' }
+SPLibrary >> signal: aSignalNumber to: aProcessId [
+
+	self succeed: (self sp_signal: aProcessId number: aSignalNumber osError: self osError)
+]
+
+{ #category : 'shim' }
+SPLibrary >> terminate: aProcessId [
+
+	self succeed: (self sp_terminate: aProcessId osError: self osError)
+]
+
+{ #category : 'shim' }
+SPLibrary >> write: bytes startingAt: anIndex to: aStreamId [
 	"Answer how many bytes the Child Process took; 0 means: not now"
 
 	| chunk count |
 	chunk := bytes copyFrom: anIndex to: (anIndex + self class transferSize - 1 min: bytes size).
 	count := self
-		         sp_write: (aHandle streamAt: self stdin)
-		         writeState: aHandle writeState
+		         sp_write: aStreamId
+		         writeState: (self writeStateOf: aStreamId)
 		         bytes: chunk
 		         count: chunk size
 		         osError: self osError.
@@ -463,10 +481,15 @@ SPLibrary >> write: bytes startingAt: anIndex to: aHandle [
 ]
 
 { #category : 'private' }
-SPLibrary >> writeStateOf: aHandle for: aStreamNumber [
-	"Only stdin has one"
+SPLibrary >> writeStateOf: aStreamId [
+	"The null pointer for a stream that has none: an output, or a stdin where the C library needs none"
 
-	^ aStreamNumber = self stdin
-		  ifTrue: [ aHandle writeState ]
-		  ifFalse: [ ExternalAddress null ]
+	^ self writeStates at: aStreamId ifAbsent: [ ExternalAddress null ]
+]
+
+{ #category : 'private' }
+SPLibrary >> writeStates [
+	"stdin identifier -> the memory the C library needs between two writes to it"
+
+	^ writeStates ifNil: [ writeStates := Dictionary new ]
 ]

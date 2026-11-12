@@ -17,7 +17,7 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'shim',
-		'handle',
+		'process',
 		'pid',
 		'exitStatus',
 		'stdin',
@@ -32,39 +32,21 @@ Class {
 	#package : 'Subprocess'
 }
 
-{ #category : 'instance creation' }
-SPChildProcess class >> handle: aHandle shim: aShim command: aCommand [
-
-	^ self new setHandle: aHandle shim: aShim command: aCommand
-]
-
 { #category : 'servicing' }
 SPChildProcess >> abandon [
-	"The handle is no longer valid: forget it without touching the Shim"
+	"My identifiers are no longer valid: forget them without touching the Shim"
 
-	monitor critical: [ self detach ]
-]
-
-{ #category : 'private' }
-SPChildProcess >> attachedHandle [
-
-	^ handle ifNil: [ SPInvalidHandle signal: 'The child process is no longer attached to the image' ]
+	monitor critical: [
+		stdin abandon.
+		stdout abandon.
+		stderr abandon.
+		self detach ]
 ]
 
 { #category : 'private' }
 SPChildProcess >> deliveries [
 
 	^ deliveries ifNil: [ deliveries := SPDeliveryQueue new ]
-]
-
-{ #category : 'private' }
-SPChildProcess >> detach [
-
-	handle := nil.
-	stdin abandon.
-	stdout end.
-	stderr end.
-	monitor signalAll
 ]
 
 { #category : 'accessing' }
@@ -79,8 +61,9 @@ SPChildProcess >> finish [
 	"I have ended and everything I wrote was collected: nothing is left to ask of the Shim"
 
 	finished := true.
-	self releaseHandle.
-	stdin abandon.
+	self closeStreams.
+	shim forget: process.
+	self detach.
 	exitCallbacks do: [ :each | self scheduleExitCallback: each ]
 ]
 
@@ -97,7 +80,7 @@ SPChildProcess >> initialize [
 SPChildProcess >> isAttached [
 	"Whether the image can still observe and reach me"
 
-	^ handle isNotNil
+	^ process isNotNil
 ]
 
 { #category : 'private' }
@@ -130,9 +113,10 @@ SPChildProcess >> needsService [
 
 { #category : 'private' }
 SPChildProcess >> observeExit [
+	"The Shim reports an exit once: never ask again after it did"
 
 	self isRunning ifFalse: [ ^ false ].
-	exitStatus := shim exitStatusOf: handle.
+	exitStatus := shim exitStatusOf: process.
 	^ exitStatus isNotNil
 ]
 
@@ -171,15 +155,9 @@ SPChildProcess >> release [
 
 	monitor critical: [
 		self isAttached ifTrue: [
-			self releaseHandle.
+			self closeStreams.
+			shim release: process.
 			self detach ] ]
-]
-
-{ #category : 'private' }
-SPChildProcess >> releaseHandle [
-
-	shim release: handle.
-	handle := nil
 ]
 
 { #category : 'accessing' }
@@ -207,17 +185,6 @@ SPChildProcess >> service [
 		  progressed ifTrue: [ monitor signalAll ].
 		  (self isAttached and: [ self isComplete ]) ifTrue: [ self finish ].
 		  progressed ]
-]
-
-{ #category : 'initialization' }
-SPChildProcess >> setHandle: aHandle shim: aShim command: aCommand [
-
-	handle := aHandle.
-	shim := aShim.
-	pid := shim pidOf: handle.
-	stdin := SPChildInput wiredIf: aCommand stdinWiring isPipe.
-	stdout := SPChildOutput streamNumber: 1 wiredIf: aCommand stdoutWiring isPipe.
-	stderr := SPChildOutput streamNumber: 2 wiredIf: aCommand hasPipedStderr
 ]
 
 { #category : 'stopping' }
@@ -250,8 +217,9 @@ SPChildProcess >> stdout [
 
 { #category : 'private' }
 SPChildProcess >> stopWith: aBlock [
+	"Once my exit was reported, my process identifier may belong to another process: it is not used any more"
 
-	monitor critical: [ self isRunning ifTrue: [ aBlock value: self attachedHandle ] ]
+	monitor critical: [ self isRunning ifTrue: [ aBlock value: self attachedProcess ] ]
 ]
 
 { #category : 'stopping' }
@@ -267,9 +235,9 @@ SPChildProcess >> transfer [
 
 	| exited flushed collectedStdout collectedStderr |
 	exited := self observeExit.
-	flushed := stdin flushTo: handle of: shim.
-	collectedStdout := stdout collectFrom: handle of: shim.
-	collectedStderr := stderr collectFrom: handle of: shim.
+	flushed := stdin flushTo: shim.
+	collectedStdout := stdout collectFrom: shim.
+	collectedStderr := stderr collectFrom: shim.
 	^ exited or: [ flushed or: [ collectedStdout or: [ collectedStderr ] ] ]
 ]
 
@@ -278,7 +246,7 @@ SPChildProcess >> waitForExit [
 	"Suspend the active Pharo Process until I have ended. Answer my Exit Status."
 
 	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] ].
-	^ exitStatus ifNil: [ self attachedHandle ]
+	^ exitStatus ifNil: [ self attachedProcess ]
 ]
 
 { #category : 'waiting' }
@@ -286,6 +254,44 @@ SPChildProcess >> waitForExitFor: aDuration [
 	"Like #waitForExit, but give up after aDuration and answer nil. I keep running."
 
 	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] upTo: aDuration ].
-	self isRunning ifTrue: [ self attachedHandle ].
+	self isRunning ifTrue: [ self attachedProcess ].
 	^ exitStatus
+]
+
+{ #category : 'instance creation' }
+SPChildProcess class >> identifiers: someChildIdentifiers shim: aShim [
+
+	^ self new setIdentifiers: someChildIdentifiers shim: aShim
+]
+
+{ #category : 'private' }
+SPChildProcess >> attachedProcess [
+
+	^ process ifNil: [ SPInvalidHandle signal: 'The child process is no longer attached to the image' ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> closeStreams [
+
+	stdin releaseFrom: shim.
+	stdout releaseFrom: shim.
+	stderr releaseFrom: shim
+]
+
+{ #category : 'private' }
+SPChildProcess >> detach [
+
+	process := nil.
+	monitor signalAll
+]
+
+{ #category : 'initialization' }
+SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim [
+
+	shim := aShim.
+	process := someChildIdentifiers process.
+	pid := shim pidOf: process.
+	stdin := SPChildInput stream: someChildIdentifiers stdin.
+	stdout := SPChildOutput stream: someChildIdentifiers stdout.
+	stderr := SPChildOutput stream: someChildIdentifiers stderr
 ]

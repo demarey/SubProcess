@@ -89,10 +89,12 @@ production code without a test that needed it, in C as in Pharo.
 
 - *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
   through that interface. Static functions are never tested directly.
-- *Pharo, without a child:* the ten shim messages. `SPFakeShim` hands out `SPFakeChild` objects that
-  a test scripts — `writeStdout:`, `exitWith:`, `acceptAtMost:`, `breakStdin`,
-  `postponeClosingStdin:` — and `SPSteppedPoller` only moves when the test sends `tick`. This makes
-  every interleaving reproducible: partial writes, output after exit, a close that must be retried.
+- *Pharo, without a child:* the twelve shim messages (listed in [how it works](how-it-works.md)).
+  `SPFakeShim` spawns `SPFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
+  `acceptAtMost:`, `breakStdin`, `postponeClosingStdin:` — and `SPSteppedPoller` only moves when the
+  test sends `tick`. This makes every interleaving reproducible: partial writes, output after exit,
+  a close that must be retried. The fake is strict: it signals an error when a child is asked for
+  its exit twice, signalled after its exit, or when a stream is used after it was closed.
 - *Pharo, end to end:* `SPCommand` and `SPChildProcess` against the real library.
 
 A new behaviour usually gets a C test, a fake-shim test for the Pharo logic, and one end-to-end test
@@ -147,11 +149,11 @@ Rules the backends follow:
 - **A child inherits only its own three Streams.**
 - **No state between calls**, and no threads.
 
-And the rules the caller follows, which `SPLibrary` and `SPShimHandle` enforce:
+And the rules the caller follows. Each has one owner in Pharo, and the fake shim checks them:
 
-- **Never poll or signal a process whose exit was reported.**
-- **Close each stream once.**
-- **Keep polling released processes** until they have ended.
+- **Never poll or signal a process whose exit was reported** — `SPChildProcess`.
+- **Close each stream once** — `SPChildInput` and `SPChildOutput`, each for its own.
+- **Keep polling released processes** until they have ended — `SPLibrary`.
 
 ## Releasing
 

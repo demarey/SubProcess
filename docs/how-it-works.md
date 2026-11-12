@@ -71,15 +71,20 @@ the image, `SP_NO_STREAM` for the others — and every later call takes the numb
 its own error code into an `os_error` argument. On macOS and Linux the numbers are the pid and the
 file descriptors; on Windows they are handles.
 
-The image holds them, in an `SPShimHandle` per child. So the image also carries three rules that
-nothing in C enforces any more (see [ADR 0003](adr/0003-stateless-shim.md)):
+The image holds them, each in the object it belongs to: `SPChildProcess` holds the process
+identifier, `SPChildInput` and `SPChildOutput` each hold the identifier of their own stream. So the
+image also carries three rules that nothing in C enforces any more
+(see [ADR 0003](adr/0003-stateless-shim.md)):
 
 - **An exit is reported once.** After `sp_poll_exit` said the process has ended, it must not be polled
   or signalled again: the operating system may give its pid to an unrelated process.
 - **A stream is closed once**, and its number not used afterwards.
 - **A released process must still be polled** until it has ended, or it stays a zombie.
 
-`SPLibrary` and `SPShimHandle` enforce all three, so the rest of the Pharo code cannot break them.
+Each rule has one owner. `SPChildProcess` already knows whether it has seen the exit, and asks or
+signals only before. A stream object closes its own identifier and forgets it in the same step.
+`SPLibrary` keeps polling the processes that were released while running. The fake shim used in the
+unit tests signals an error when any of the three is broken, so every unit test checks them.
 
 ## Spawning on macOS and Linux
 
@@ -105,7 +110,7 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
 `sp_poll_exit` calls `waitpid(pid, WNOHANG)` on that one pid — never on `-1`, which would steal the
 exit status of processes spawned by other code in the VM. That call *reaps* the process: its status
 is delivered exactly once and its pid is free for reuse. The Shim does not remember that it happened;
-`SPShimHandle` does, and `SPLibrary` stops polling and signalling from then on.
+`SPChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
 
 A child released while still running would become a zombie when it ends, since nobody waits for it.
 `SPLibrary` therefore keeps the process identifiers of released children and polls them on every later
@@ -152,13 +157,28 @@ and an Exit Status never has a terminating signal. A child is created without a 
 ### One call path
 
 `SPCommand>>spawn` asks an `SPSystem`, which holds the three things spawning needs: the Shim
-(`SPLibrary`), the Poller, and the environment variables of the image. The system asks the Shim for a
-handle, wraps it in an `SPChildProcess`, and hands that to the Poller.
+(`SPLibrary`), the Poller, and the environment variables of the image. The system asks the Shim to
+spawn, builds an `SPChildProcess` from the identifiers it answers, and hands that to the Poller.
 
 `SPLibrary` is the only class that knows the C functions. Everything else talks to "a shim" through
-ten messages (`spawn:environment:`, `read:of:`, `write:startingAt:to:`, `closeStdin:`,
-`exitStatusOf:`, `terminate:`, `kill:`, `signal:to:`, `pidOf:`, `release:`). That is the seam the unit
-tests use: `SPFakeShim` answers the same messages with scripted children.
+twelve messages, each taking the identifier it acts on:
+
+| Message | Answers |
+|---|---|
+| `spawn:environment:` | the identifiers of the process and of its piped Streams, `nil` for the others |
+| `read:` a stream | bytes; none for "nothing now"; `nil` at the end |
+| `write:startingAt:to:` a stream | how many bytes were accepted; 0 for "not now" |
+| `close:` a stream | whether it is closed now; false means bytes are still on their way, ask again |
+| `closeNow:` a stream | closes at once |
+| `exitStatusOf:` a process | the Exit Status, or `nil` while it runs |
+| `terminate:`, `kill:`, `signal:to:` a process | — |
+| `pidOf:` a process | its pid |
+| `forget:` a process | gives the identifier back, after its exit was reported |
+| `release:` a process | gives up one that may still run; the Shim object keeps polling it |
+
+That is the seam the unit tests use: `SPFakeShim` answers the same messages with scripted children.
+The identifiers are opaque to everything but the shim: integers from `SPLibrary`, objects of its own
+from the fake.
 
 ### What the Poller does
 
@@ -200,11 +220,11 @@ uses memory without limit.
 
 A child can end before its output does: bytes may still sit in the pipe, or a grandchild may still
 hold it open. So the Poller keeps servicing an ended child until both outputs have ended, and only
-then releases the handle. From then on the `SPChildProcess` is plain Pharo data — its Exit Status and
+then closes what is still open and gives the process identifier back. From then on the `SPChildProcess` is plain Pharo data — its Exit Status and
 collected output stay readable.
 
 Because the Poller holds every attached child, a running child can never be garbage-collected. There
-is no finalizer: the handle is released when the child completes, or when `release` is sent.
+is no finalizer: the identifiers are given back when the child completes, or when `release` is sent.
 
 ### Waiting and callbacks
 
@@ -221,10 +241,10 @@ Where collected bytes go is a strategy object: an `SPCollectingSink` keeps them 
 
 ### Saving and restarting the image
 
-The identifiers in a handle are only valid in the VM process that spawned the child. After the image
+Identifiers are only valid in the VM process that spawned the child. After the image
 is saved and started again they mean nothing, or worse, something else. `SPSystem` is registered with the session manager; at image start it tells
-every child of the old session to forget its handle *without calling the Shim*, drops the default
-system, and has `SPLibrary` forget the released children it was still polling. Those children answer `SPInvalidHandle`; new spawns work normally.
+every child of the old session to forget its identifiers *without calling the Shim*, drops the default
+system, and has `SPLibrary` forget the released children it was still polling and its write memory. Those children answer `SPInvalidHandle`; new spawns work normally.
 
 ### Who owns which memory
 
@@ -233,8 +253,9 @@ system, and has `SPLibrary` forget the released children it was still polling. T
 | program, argument and environment strings | `SPSpawnArguments`, C heap | freed right after `sp_spawn` returns |
 | read buffer (64 KiB) | `SPLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
-| write state (Windows only) | `SPShimHandle`, C heap | from spawn until stdin is closed |
-| process and stream identifiers | `SPShimHandle`, Pharo heap | until closed or released |
+| write state (Windows only) | `SPLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
+| process identifier | `SPChildProcess` | until the child completes or is released |
+| stream identifiers | `SPChildInput`, `SPChildOutput` | until the stream is closed |
 
 All FFI calls are made on the VM thread and none of them can call back into Pharo, so a `ByteArray`
 passed to a call cannot move while the call runs.

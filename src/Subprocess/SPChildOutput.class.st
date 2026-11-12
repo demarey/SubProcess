@@ -11,7 +11,7 @@ Class {
 	#name : 'SPChildOutput',
 	#superclass : 'Object',
 	#instVars : [
-		'streamNumber',
+		'stream',
 		'sink',
 		'ended',
 		'monitor',
@@ -28,27 +28,6 @@ SPChildOutput class >> chunksPerService [
 	^ 16
 ]
 
-{ #category : 'instance creation' }
-SPChildOutput class >> ended [
-	"An output that will never deliver anything, because it is not piped to the image"
-
-	^ self new setEnded
-]
-
-{ #category : 'instance creation' }
-SPChildOutput class >> streamNumber: anInteger [
-
-	^ self new setStreamNumber: anInteger
-]
-
-{ #category : 'instance creation' }
-SPChildOutput class >> streamNumber: anInteger wiredIf: isPiped [
-
-	^ isPiped
-		  ifTrue: [ self streamNumber: anInteger ]
-		  ifFalse: [ self ended ]
-]
-
 { #category : 'testing' }
 SPChildOutput >> atEnd [
 	"Nothing is left to read and nothing more will come"
@@ -62,23 +41,6 @@ SPChildOutput >> collect: bytes [
 	monitor critical: [
 		sink accept: bytes.
 		monitor signalAll ]
-]
-
-{ #category : 'servicing' }
-SPChildOutput >> collectFrom: aHandle of: aShim [
-	"Sent by the Poller. Answer whether anything happened."
-
-	| progressed |
-	ended ifTrue: [ ^ false ].
-	progressed := false.
-	self class chunksPerService timesRepeat: [
-		| bytes |
-		bytes := aShim read: streamNumber of: aHandle.
-		bytes ifNil: [ self end. ^ true ].
-		bytes ifEmpty: [ ^ progressed ].
-		self collect: bytes.
-		progressed := true ].
-	^ progressed
 ]
 
 { #category : 'callbacks' }
@@ -131,18 +93,6 @@ SPChildOutput >> nextAvailable [
 	^ monitor critical: [ sink takeAll ]
 ]
 
-{ #category : 'initialization' }
-SPChildOutput >> setEnded [
-
-	ended := true
-]
-
-{ #category : 'initialization' }
-SPChildOutput >> setStreamNumber: anInteger [
-
-	streamNumber := anInteger
-]
-
 { #category : 'reading' }
 SPChildOutput >> text [
 	"Me, read as UTF-8 text"
@@ -165,4 +115,52 @@ SPChildOutput >> waitForMore [
 	"Suspend the active Pharo Process until there is something to read or I have ended"
 
 	monitor critical: [ monitor waitWhile: [ ended not and: [ self hasUnread not ] ] ]
+]
+
+{ #category : 'instance creation' }
+SPChildOutput class >> stream: aStreamIdOrNil [
+	"nil for an output that is not piped to the image: it will never deliver anything"
+
+	^ self new setStream: aStreamIdOrNil
+]
+
+{ #category : 'servicing' }
+SPChildOutput >> abandon [
+	"My stream identifier is no longer valid: forget it without touching the Shim"
+
+	stream := nil.
+	self end
+]
+
+{ #category : 'servicing' }
+SPChildOutput >> collectFrom: aShim [
+	"Sent by the Poller. Answer whether anything happened."
+
+	| progressed |
+	ended ifTrue: [ ^ false ].
+	progressed := false.
+	self class chunksPerService timesRepeat: [
+		| bytes |
+		bytes := aShim read: stream.
+		bytes ifNil: [ self releaseFrom: aShim. ^ true ].
+		bytes ifEmpty: [ ^ progressed ].
+		self collect: bytes.
+		progressed := true ].
+	^ progressed
+]
+
+{ #category : 'servicing' }
+SPChildOutput >> releaseFrom: aShim [
+	"Nothing more will be read: close my stream, if it is still open"
+
+	stream ifNotNil: [ aShim closeNow: stream ].
+	stream := nil.
+	self end
+]
+
+{ #category : 'initialization' }
+SPChildOutput >> setStream: aStreamIdOrNil [
+
+	stream := aStreamIdOrNil.
+	ended := stream isNil
 ]

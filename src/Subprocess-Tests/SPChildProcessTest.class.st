@@ -566,3 +566,84 @@ SPChildProcessTest >> testClosingStdinIsRetriedUntilTheShimHasDeliveredEverythin
 	system poller tick.
 	self assert: shim lastChild hasStdinClosed
 ]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testAnOutputIsClosedOnceItHasEnded [
+
+	| child |
+	child := self spawn.
+	system poller tick.
+	self deny: shim lastChild hasStdoutClosed.
+	shim lastChild endOutputs.
+	system poller tick.
+	self assert: shim lastChild hasStdoutClosed.
+	self assert: shim lastChild hasStderrClosed.
+	self assert: child isRunning
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testReleasingClosesTheStreamsThatAreStillOpen [
+
+	| child |
+	child := self spawn.
+	child release.
+	self assert: shim lastChild hasStdinClosed.
+	self assert: shim lastChild hasStdoutClosed.
+	self assert: shim lastChild hasStderrClosed.
+	self deny: shim lastChild isForgotten
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testAbandoningClosesNothing [
+
+	self spawn.
+	system abandonChildren.
+	self deny: shim lastChild hasStdinClosed.
+	self deny: shim lastChild hasStdoutClosed.
+	self deny: shim lastChild hasStderrClosed
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testACompletedChildClosesAStdinLeftOpenAndIsForgotten [
+
+	self spawn.
+	shim lastChild exitWith: 0.
+	system poller tick.
+	self assert: shim lastChild hasStdinClosed.
+	self assert: shim lastChild isForgotten
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testABrokenPipeClosesStdin [
+
+	| child |
+	child := self spawn.
+	shim lastChild breakStdin.
+	self inBackground: [ [ child stdin nextPutAll: #[ 1 ] ] on: SPBrokenPipe do: [ :broken | ] ].
+	system poller tick.
+	self assert: shim lastChild hasStdinClosed
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testTheExitIsAskedOnlyOnce [
+	"The fake shim signals an error when asked again, as the identifier may then belong to another process"
+
+	| child |
+	child := self spawn.
+	shim lastChild endWithoutEndingOutputs: (SPExitStatus exitCode: 0).
+	system poller tick; tick; tick.
+	self assert: child exitStatus equals: (SPExitStatus exitCode: 0)
+]
+
+{ #category : 'tests - identifiers' }
+SPChildProcessTest >> testStreamsThatAreNotPipedAreNeverUsed [
+	"The fake shim hands out no identifier for them, so using one would fail"
+
+	| child |
+	child := ((((SPCommand program: 'tool') stdin: SPStreamWiring null) stdout: SPStreamWiring inherit) mergeStderr) spawnIn: system.
+	child stdin close.
+	shim lastChild exitWith: 0.
+	system poller tick.
+	self assert: child exitStatus isSuccess.
+	self assert: shim lastChild isForgotten
+]
