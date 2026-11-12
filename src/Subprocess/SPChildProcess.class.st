@@ -8,7 +8,7 @@ a
 	child stdout text upToEnd.
 	child waitForExit.
 
-Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. Instead of reading my output, callbacks can be given with #onStdout:, #onStderr: and #onExit:.
+Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. One monitor guards everything about me, my Streams included: I create it and share it with them. Instead of reading my output, callbacks can be given with #onStdout:, #onStderr: and #onExit:.
 
 Once I have ended and all my output was collected, the image detaches from me by itself. #release detaches from me while I am still running, without stopping me.
 "
@@ -291,7 +291,7 @@ SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim poller: aPoll
 	shim := aShim.
 	process := someChildIdentifiers process.
 	pid := shim pidOf: process.
-	stdin := SPChildInput stream: someChildIdentifiers stdin poller: aPoller.
-	stdout := SPChildOutput stream: someChildIdentifiers stdout.
-	stderr := SPChildOutput stream: someChildIdentifiers stderr
+	stdin := SPChildInput stream: someChildIdentifiers stdin poller: aPoller monitor: monitor.
+	stdout := SPChildOutput stream: someChildIdentifiers stdout monitor: monitor.
+	stderr := SPChildOutput stream: someChildIdentifiers stderr monitor: monitor
 ]

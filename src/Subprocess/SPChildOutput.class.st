@@ -75,15 +75,14 @@ SPChildOutput >> initialize [
 
 	super initialize.
 	sink := SPCollectingSink new.
-	ended := false.
-	monitor := SPMonitor new
+	ended := false
 ]
 
 { #category : 'testing' }
 SPChildOutput >> isEnded [
 	"Nothing more will come; what was collected may still be unread"
 
-	^ ended
+	^ monitor critical: [ ended ]
 ]
 
 { #category : 'reading' }
@@ -117,50 +116,54 @@ SPChildOutput >> waitForMore [
 	monitor critical: [ monitor waitWhile: [ ended not and: [ self hasUnread not ] ] ]
 ]
 
-{ #category : 'instance creation' }
-SPChildOutput class >> stream: aStreamIdOrNil [
-	"nil for an output that is not piped to the image: it will never deliver anything"
-
-	^ self new setStream: aStreamIdOrNil
-]
-
 { #category : 'servicing' }
 SPChildOutput >> abandon [
 	"My stream identifier is no longer valid: forget it without touching the Shim"
 
-	stream := nil.
-	self end
+	monitor critical: [
+		stream := nil.
+		self end ]
 ]
 
 { #category : 'servicing' }
 SPChildOutput >> collectFrom: aShim [
 	"Sent by the Poller. Answer whether anything happened."
 
-	| progressed |
-	ended ifTrue: [ ^ false ].
-	progressed := false.
-	self class chunksPerService timesRepeat: [
-		| bytes |
-		bytes := aShim read: stream.
-		bytes ifNil: [ self releaseFrom: aShim. ^ true ].
-		bytes ifEmpty: [ ^ progressed ].
-		self collect: bytes.
-		progressed := true ].
-	^ progressed
+	^ monitor critical: [
+		  | progressed |
+		  progressed := false.
+		  self class chunksPerService timesRepeat: [
+			  | bytes |
+			  ended ifTrue: [ ^ progressed ].
+			  bytes := aShim read: stream.
+			  bytes ifNil: [ self releaseFrom: aShim. ^ true ].
+			  bytes ifEmpty: [ ^ progressed ].
+			  self collect: bytes.
+			  progressed := true ].
+		  progressed ]
 ]
 
 { #category : 'servicing' }
 SPChildOutput >> releaseFrom: aShim [
 	"Nothing more will be read: close my stream, if it is still open"
 
-	stream ifNotNil: [ aShim closeNow: stream ].
-	stream := nil.
-	self end
+	monitor critical: [
+		stream ifNotNil: [ aShim closeNow: stream ].
+		stream := nil.
+		self end ]
+]
+
+{ #category : 'instance creation' }
+SPChildOutput class >> stream: aStreamIdOrNil monitor: aMonitor [
+	"nil for an output that is not piped to the image: it will never deliver anything. aMonitor is the one of my Child Process, which guards everything about it."
+
+	^ self new setStream: aStreamIdOrNil monitor: aMonitor
 ]
 
 { #category : 'initialization' }
-SPChildOutput >> setStream: aStreamIdOrNil [
+SPChildOutput >> setStream: aStreamIdOrNil monitor: aMonitor [
 
 	stream := aStreamIdOrNil.
+	monitor := aMonitor.
 	ended := stream isNil
 ]

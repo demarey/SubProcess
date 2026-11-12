@@ -60,7 +60,7 @@ SPChildInput >> hasUnsent [
 SPChildInput >> hasWork [
 	"Whether the Poller still has something to do for me"
 
-	^ closed not and: [ self hasUnsent or: [ closeRequested ] ]
+	^ monitor critical: [ closed not and: [ self hasUnsent or: [ closeRequested ] ] ]
 ]
 
 { #category : 'initialization' }
@@ -70,8 +70,7 @@ SPChildInput >> initialize [
 	unsent := #[  ].
 	sentCount := 0.
 	closeRequested := false.
-	closed := false.
-	monitor := SPMonitor new
+	closed := false
 ]
 
 { #category : 'writing' }
@@ -170,16 +169,17 @@ SPChildInput >> stopAccepting [
 ]
 
 { #category : 'instance creation' }
-SPChildInput class >> stream: aStreamIdOrNil poller: aPoller [
-	"nil for a stdin that is not piped to the image: nothing can be written to it"
+SPChildInput class >> stream: aStreamIdOrNil poller: aPoller monitor: aMonitor [
+	"nil for a stdin that is not piped to the image: nothing can be written to it. aMonitor is the one of my Child Process, which guards everything about it."
 
-	^ self new setStream: aStreamIdOrNil poller: aPoller
+	^ self new setStream: aStreamIdOrNil poller: aPoller monitor: aMonitor
 ]
 
 { #category : 'initialization' }
-SPChildInput >> setStream: aStreamIdOrNil poller: aPoller [
+SPChildInput >> setStream: aStreamIdOrNil poller: aPoller monitor: aMonitor [
 
 	stream := aStreamIdOrNil.
 	poller := aPoller.
+	monitor := aMonitor.
 	closed := stream isNil
 ]

@@ -234,8 +234,18 @@ is no finalizer: the identifiers are given back when the child completes, or whe
 
 ### Waiting and callbacks
 
-`SPChildProcess`, `SPChildOutput` and `SPChildInput` each own a monitor. `waitForExit`, `upToEnd` and
-`nextPutAll:` wait on it; the Poller signals it after a tick that changed something.
+Your code and the Poller are different Pharo Processes touching the same child, so its state is
+guarded. One monitor guards everything about a child: `SPChildProcess` creates it and shares it with
+its `SPChildInput` and its two `SPChildOutput`s. A tick of the Poller is one critical section;
+`waitForExit`, `upToEnd` and `nextPutAll:` wait on the monitor and are woken when a tick changed
+something.
+
+A Pharo monitor gives itself up only one level when it waits. Waiting while it is entered twice would
+keep it taken, and the Poller could never service that child again. `SPMonitor` signals an error in
+that case, so such a mistake fails at once instead of hanging.
+
+The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
+nobody waits for a condition.
 
 Callbacks (`onStdout:`, `onStderr:`, `onExit:`) do not run in the Poller. Each child has an
 `SPDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
