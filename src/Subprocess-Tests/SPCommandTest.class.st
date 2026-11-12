@@ -100,3 +100,15 @@ SPCommandTest >> testWorkingDirectoryAcceptsAFileReference [
 	command := (SPCommand program: 'git') workingDirectory: '/tmp' asFileReference.
 	self assert: command workingDirectory equals: '/tmp'
 ]
+
+{ #category : 'tests' }
+SPCommandTest >> testChangingTheEnvironmentOfACopyLeavesTheOriginalAlone [
+
+	| original changed inherited |
+	inherited := { ('HOME' -> '/home/me') } asDictionary.
+	original := (SPCommand program: 'git') environmentAt: 'LANG' put: 'C'.
+	changed := original environmentAt: 'LANG' put: 'fr_FR'.
+	changed := changed environmentAt: 'EDITOR' put: 'vi'.
+	self assert: (original environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=C' ) asSet.
+	self assert: (changed environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=fr_FR' 'EDITOR=vi' ) asSet
+]
