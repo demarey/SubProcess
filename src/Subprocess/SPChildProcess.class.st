@@ -44,12 +44,6 @@ SPChildProcess >> abandon [
 		self detach ]
 ]
 
-{ #category : 'private' }
-SPChildProcess >> deliveries [
-
-	^ deliveries ifNil: [ deliveries := SPDeliveryQueue new ]
-]
-
 { #category : 'accessing' }
 SPChildProcess >> exitStatus [
 	"nil while I am running"
@@ -73,6 +67,7 @@ SPChildProcess >> initialize [
 
 	super initialize.
 	monitor := SPMonitor new.
+	deliveries := SPDeliveryQueue new.
 	exitCallbacks := OrderedCollection new.
 	finished := false
 ]
@@ -134,14 +129,14 @@ SPChildProcess >> onExit: aBlock [
 SPChildProcess >> onStderr: aBlock [
 	"Evaluate aBlock with the bytes I write to stderr, as they arrive. They can then no longer be read from #stderr."
 
-	stderr deliverTo: aBlock through: self deliveries
+	stderr deliverTo: aBlock through: deliveries
 ]
 
 { #category : 'callbacks' }
 SPChildProcess >> onStdout: aBlock [
 	"Evaluate aBlock with the bytes I write to stdout, as they arrive. They can then no longer be read from #stdout."
 
-	stdout deliverTo: aBlock through: self deliveries
+	stdout deliverTo: aBlock through: deliveries
 ]
 
 { #category : 'accessing' }
@@ -173,7 +168,7 @@ SPChildProcess >> result [
 { #category : 'private' }
 SPChildProcess >> scheduleExitCallback: aBlock [
 
-	self deliveries schedule: [ aBlock value: exitStatus ]
+	deliveries schedule: [ aBlock value: exitStatus ]
 ]
 
 { #category : 'servicing' }
