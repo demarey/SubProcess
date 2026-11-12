@@ -10,7 +10,10 @@ Class {
 		'children',
 		'process',
 		'mutex',
-		'idleDelay'
+		'idleDelay',
+		'shortestDelay',
+		'longestDelay',
+		'wakeUp'
 	],
 	#category : 'Subprocess',
 	#package : 'Subprocess'
@@ -44,7 +47,8 @@ SPPoller >> abandonChildren [
 SPPoller >> add: aChildProcess [
 
 	mutex critical: [ children add: aChildProcess ].
-	self ensureRunning
+	self ensureRunning.
+	self wake
 ]
 
 { #category : 'running' }
@@ -61,7 +65,8 @@ SPPoller >> initialize [
 	super initialize.
 	children := OrderedCollection new.
 	mutex := Mutex new.
-	idleDelay := self class shortestDelay
+	wakeUp := Semaphore new.
+	self setShortestDelay: self class shortestDelay longestDelay: self class longestDelay
 ]
 
 { #category : 'testing' }
@@ -72,8 +77,10 @@ SPPoller >> isRunning [
 
 { #category : 'private' }
 SPPoller >> pause [
+	"Sleep until the next tick is due, or until somebody has work for me. Wake-ups that arrived together are answered by one tick."
 
-	(Delay forMilliseconds: idleDelay) wait
+	wakeUp waitTimeoutMilliseconds: idleDelay.
+	wakeUp consumeAllSignals
 ]
 
 { #category : 'private' }
@@ -81,8 +88,8 @@ SPPoller >> paceAfter: progressed [
 	"Come back at once after activity, back off while idle"
 
 	idleDelay := progressed
-		             ifTrue: [ self class shortestDelay ]
-		             ifFalse: [ idleDelay * 2 min: self class longestDelay ]
+		             ifTrue: [ shortestDelay ]
+		             ifFalse: [ idleDelay * 2 min: longestDelay ]
 ]
 
 { #category : 'removing' }
@@ -121,4 +128,26 @@ SPPoller >> tick [
 		each service ifTrue: [ progressed := true ].
 		each needsService ifFalse: [ mutex critical: [ children remove: each ifAbsent: [  ] ] ] ].
 	^ progressed
+]
+
+{ #category : 'instance creation' }
+SPPoller class >> pacedBetween: aDuration and: aLongerDuration [
+	"A Poller that sleeps aDuration between two ticks while Child Processes are active, and up to aLongerDuration while nothing happens"
+
+	^ self new setShortestDelay: aDuration asMilliSeconds longestDelay: aLongerDuration asMilliSeconds
+]
+
+{ #category : 'initialization' }
+SPPoller >> setShortestDelay: milliseconds longestDelay: moreMilliseconds [
+
+	shortestDelay := milliseconds.
+	longestDelay := moreMilliseconds.
+	idleDelay := shortestDelay
+]
+
+{ #category : 'running' }
+SPPoller >> wake [
+	"There is something to do for a Child Process right now: do not sleep until the next tick is due. What a Child Process does by itself I only notice on a tick; what the image asks of it need not wait."
+
+	wakeUp signal
 ]

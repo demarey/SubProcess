@@ -258,12 +258,6 @@ SPChildProcess >> waitForExitFor: aDuration [
 	^ exitStatus
 ]
 
-{ #category : 'instance creation' }
-SPChildProcess class >> identifiers: someChildIdentifiers shim: aShim [
-
-	^ self new setIdentifiers: someChildIdentifiers shim: aShim
-]
-
 { #category : 'private' }
 SPChildProcess >> attachedProcess [
 
@@ -285,13 +279,19 @@ SPChildProcess >> detach [
 	monitor signalAll
 ]
 
+{ #category : 'instance creation' }
+SPChildProcess class >> identifiers: someChildIdentifiers shim: aShim poller: aPoller [
+
+	^ self new setIdentifiers: someChildIdentifiers shim: aShim poller: aPoller
+]
+
 { #category : 'initialization' }
-SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim [
+SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim poller: aPoller [
 
 	shim := aShim.
 	process := someChildIdentifiers process.
 	pid := shim pidOf: process.
-	stdin := SPChildInput stream: someChildIdentifiers stdin.
+	stdin := SPChildInput stream: someChildIdentifiers stdin poller: aPoller.
 	stdout := SPChildOutput stream: someChildIdentifiers stdout.
 	stderr := SPChildOutput stream: someChildIdentifiers stderr
 ]

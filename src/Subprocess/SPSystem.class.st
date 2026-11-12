@@ -95,7 +95,7 @@ SPSystem >> spawn: aCommand [
 
 	| identifiers child |
 	identifiers := shim spawn: aCommand environment: (aCommand environmentFrom: self environmentVariables).
-	child := SPChildProcess identifiers: identifiers shim: shim.
+	child := SPChildProcess identifiers: identifiers shim: shim poller: poller.
 	poller add: child.
 	^ child
 ]

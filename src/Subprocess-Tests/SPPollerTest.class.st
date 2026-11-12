@@ -29,12 +29,14 @@ SPPollerTest >> tearDown [
 
 { #category : 'running' }
 SPPollerTest >> waitUntil: aBlock [
-	"Answer whether aBlock came true within two seconds"
+	"Answer whether aBlock came true within one second"
 
-	200 timesRepeat: [
-		aBlock value ifTrue: [ ^ true ].
-		(Delay forMilliseconds: 10) wait ].
-	^ aBlock value
+	| deadline |
+	deadline := Time millisecondClockValue + 1000.
+	[ aBlock value ] whileFalse: [
+		Time millisecondClockValue > deadline ifTrue: [ ^ false ].
+		(Delay forMilliseconds: 5) wait ].
+	^ true
 ]
 
 { #category : 'tests' }
@@ -71,4 +73,41 @@ SPPollerTest >> testRunsAgainForALaterChild [
 	child := (SPCommand program: 'tool') spawnIn: system.
 	shim lastChild exitWith: 1.
 	self assert: (child waitForExitFor: 2 seconds) equals: (SPExitStatus exitCode: 1)
+]
+
+{ #category : 'running' }
+SPPollerTest >> spawnWithASleepingPoller [
+	"Answer a child whose Poller has serviced it once and now sleeps for three seconds, much longer than #waitUntil: waits"
+
+	| child |
+	system := SPSystem shim: shim poller: (SPPoller pacedBetween: 3 seconds and: 3 seconds).
+	child := (SPCommand program: 'tool') spawnIn: system.
+	(Delay forMilliseconds: 50) wait.
+	^ child
+]
+
+{ #category : 'tests - waking' }
+SPPollerTest >> testANewChildIsServicedWithoutWaitingForTheNextTick [
+
+	self spawnWithASleepingPoller.
+	(SPCommand program: 'tool') spawnIn: system.
+	self assert: (self waitUntil: [ shim lastChild exitPollCount > 0 ])
+]
+
+{ #category : 'tests - waking' }
+SPPollerTest >> testAWriteIsSentWithoutWaitingForTheNextTick [
+
+	| child |
+	child := self spawnWithASleepingPoller.
+	[ child stdin nextPutAll: #[ 1 2 3 ] ] fork.
+	self assert: (self waitUntil: [ shim lastChild received = #[ 1 2 3 ] ])
+]
+
+{ #category : 'tests - waking' }
+SPPollerTest >> testStdinIsClosedWithoutWaitingForTheNextTick [
+
+	| child |
+	child := self spawnWithASleepingPoller.
+	child stdin close.
+	self assert: (self waitUntil: [ shim lastChild hasStdinClosed ])
 ]

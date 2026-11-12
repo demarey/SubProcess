@@ -193,7 +193,13 @@ Reading is capped at 16 reads of 64 KiB per Stream and tick, so a child that nev
 cannot keep the Poller to itself.
 
 Between ticks the Poller sleeps: 1 ms after a tick in which something happened, doubling up to 50 ms
-while nothing does. It starts with the first child and ends when no child is left, so an image
+while nothing does.
+
+That sleep only delays what a child does *by itself* — writing output, ending — because nothing tells
+the image about those. What the image asks of a child need not wait: spawning, writing to stdin and
+closing stdin wake the Poller (`SPPoller>>wake`), which ticks at once. The Poller sleeps on a
+semaphore with a timeout rather than on a plain delay, so that is also where a signal from the
+operating system could arrive one day (see [ADR 0001](adr/0001-polling-not-vm-semaphore.md)). It starts with the first child and ends when no child is left, so an image
 without Child Processes has no Poller running.
 
 Output is collected **eagerly**: bytes move from the pipe into the image as soon as they exist,
@@ -262,7 +268,8 @@ passed to a call cannot move while the call runs.
 
 ## Limits
 
-- Latency: up to 50 ms before an idle child's first output or its exit is noticed.
+- Latency: up to 50 ms before an idle child's first output or its exit is noticed. Requests from the
+  image (spawn, write, close) are not delayed.
 - Collected output is unbounded.
 - No process groups: stopping a child does not stop its own children.
 - No pseudo-terminal: a child sees pipes, not a terminal, and may buffer or format its output

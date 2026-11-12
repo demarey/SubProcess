@@ -16,6 +16,7 @@ Class {
 		'acceptLimit',
 		'closedStreams',
 		'exitReported',
+		'exitPollCount',
 		'forgotten',
 		'postponedCloses',
 		'stdinBroken',
@@ -106,6 +107,7 @@ SPFakeChild >> initialize [
 	acceptLimit := SmallInteger maxVal.
 	closedStreams := Set new.
 	exitReported := false.
+	exitPollCount := 0.
 	forgotten := false.
 	postponedCloses := 0.
 	stdinBroken := false.
@@ -265,6 +267,7 @@ SPFakeChild >> reportExit [
 	"My Exit Status, or nil while I run. Like the operating system, I report it once."
 
 	exitReported ifTrue: [ self error: 'A process was asked for its exit after it was reported' ].
+	exitPollCount := exitPollCount + 1.
 	exitReported := exitStatus isNotNil.
 	^ exitStatus
 ]
@@ -273,4 +276,11 @@ SPFakeChild >> reportExit [
 SPFakeChild >> streamIf: isPiped number: aStreamNumber [
 
 	^ isPiped ifTrue: [ SPFakeStream child: self number: aStreamNumber ]
+]
+
+{ #category : 'accessing' }
+SPFakeChild >> exitPollCount [
+	"How many times I was asked whether I have ended: at least once per service"
+
+	^ exitPollCount
 ]

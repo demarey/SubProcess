@@ -12,6 +12,7 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'stream',
+		'poller',
 		'unsent',
 		'sentCount',
 		'closeRequested',
@@ -45,7 +46,8 @@ SPChildInput >> breakBecause: aReason [
 SPChildInput >> close [
 	"End the input of the Child Process, once everything written so far has been accepted. Does not wait."
 
-	monitor critical: [ closeRequested := true ]
+	monitor critical: [ closeRequested := true ].
+	poller wake
 ]
 
 { #category : 'testing' }
@@ -80,6 +82,7 @@ SPChildInput >> nextPutAll: bytes [
 		self refuseIfUnwritable.
 		unsent := (unsent allButFirst: sentCount) , bytes.
 		sentCount := 0.
+		poller wake.
 		monitor waitWhile: [ self hasUnsent ].
 		self refuseIfBroken ]
 ]
@@ -102,13 +105,6 @@ SPChildInput >> refuseIfUnwritable [
 
 	self refuseIfBroken.
 	(closed or: [ closeRequested ]) ifTrue: [ SPBrokenPipe signal: 'stdin is closed' ]
-]
-
-{ #category : 'instance creation' }
-SPChildInput class >> stream: aStreamIdOrNil [
-	"nil for a stdin that is not piped to the image: nothing can be written to it"
-
-	^ self new setStream: aStreamIdOrNil
 ]
 
 { #category : 'private' }
@@ -164,13 +160,6 @@ SPChildInput >> sendTo: aShim [
 	^ accepted > 0
 ]
 
-{ #category : 'initialization' }
-SPChildInput >> setStream: aStreamIdOrNil [
-
-	stream := aStreamIdOrNil.
-	closed := stream isNil
-]
-
 { #category : 'private' }
 SPChildInput >> stopAccepting [
 	"Fail the waiting writer and every later one"
@@ -178,4 +167,19 @@ SPChildInput >> stopAccepting [
 	self breakBecause: 'The child process is no longer attached'.
 	closed := true.
 	monitor signalAll
+]
+
+{ #category : 'instance creation' }
+SPChildInput class >> stream: aStreamIdOrNil poller: aPoller [
+	"nil for a stdin that is not piped to the image: nothing can be written to it"
+
+	^ self new setStream: aStreamIdOrNil poller: aPoller
+]
+
+{ #category : 'initialization' }
+SPChildInput >> setStream: aStreamIdOrNil poller: aPoller [
+
+	stream := aStreamIdOrNil.
+	poller := aPoller.
+	closed := stream isNil
 ]
