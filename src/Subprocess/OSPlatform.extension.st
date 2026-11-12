@@ -13,3 +13,17 @@ OSPlatform >> subprocessShellProgram [
 
 	^ self subclassResponsibility
 ]
+
+{ #category : '*Subprocess' }
+OSPlatform >> subprocessMinimumSystem [
+	"The oldest system of my kind that the Shim supports, as an SPSystemVersion; nil if it supports none"
+
+	^ nil
+]
+
+{ #category : '*Subprocess' }
+OSPlatform >> subprocessSystemVersion [
+	"What this system has, to compare with #subprocessMinimumSystem; nil if it cannot be found out"
+
+	^ nil
+]

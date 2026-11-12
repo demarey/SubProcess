@@ -31,6 +31,10 @@ for your platform — loading still succeeds and tells you so; build the library
 
 A library that is already next to the image is never replaced.
 
+The library needs macOS 10.15, Linux with glibc 2.29, or Windows 10, or later. On an older system
+it cannot be loaded, and the first spawn signals `SPUnsupportedSystem` with what is needed and what is
+there, for example "it needs glibc 2.29 or later, this system has glibc 2.27".
+
 Load only the code without the tests with `load: 'core'`.
 
 ## Running a program to its end
@@ -209,6 +213,7 @@ All are subclasses of `SPError`.
 | `SPBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
 | `SPInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
 | `SPLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
+| `SPUnsupportedSystem` | the C library cannot be loaded and the operating system is older than it needs, or of another kind |
 
 ## Things that surprise people
 

@@ -77,6 +77,7 @@ SubProcessLibrary >> ensureAbiVersion: anInteger [
 { #category : 'private' }
 SubProcessLibrary >> ensureCompatible [
 
+	self ensureLoaded.
 	self ensureAbiVersion: self class abiVersion
 ]
 
@@ -534,4 +535,15 @@ SubProcessLibrary >> exitHolders [
 	"Where the C library writes the three answers of an exit poll: whether the process has ended, its exit code, the signal that ended it. Reused for every poll, like #osError; the C library writes the last two whenever it reports an end, so nothing is left over from the poll of another process."
 
 	^ exitHolders ifNil: [ exitHolders := (1 to: 3) collect: [ :each | self newIntHolder ] ]
+]
+
+{ #category : 'private' }
+SubProcessLibrary >> ensureLoaded [
+	"If I cannot be loaded, say so when the reason is a system I do not support. The system is only looked at after a failure, so that a version read wrongly can never keep a working system from being used."
+
+	[ self sp_abi_version ]
+		on: Error
+		do: [ :error |
+			SPUnsupportedSystem signalIfUnsupported: OSPlatform current.
+			error pass ]
 ]
