@@ -218,3 +218,22 @@ SPShimIntegrationTest >> testAReleasedChildIsCollectedOnceItHasEnded [
 			collected := library releasedCount = 0 ] ].
 	self assert: collected
 ]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testManyChildrenTalkAtOnce [
+	"Twelve children, each with one Pharo Process writing half a megabyte to it and another reading it back, all at the same time"
+
+	| children payloads echoed done |
+	children := (1 to: 12) collect: [ :index | (self helper: #( 'echo' )) spawnIn: system ].
+	payloads := (1 to: 12) collect: [ :index | ByteArray new: 524288 withAll: index ].
+	echoed := Array new: 12.
+	done := Semaphore new.
+	children doWithIndex: [ :child :index |
+		[ child stdin nextPutAll: (payloads at: index); close ] fork.
+		[
+		echoed at: index put: child stdout upToEnd.
+		done signal ] fork ].
+	12 timesRepeat: [ self deny: (done waitTimeoutSeconds: 20) ].
+	1 to: 12 do: [ :index | self assert: (echoed at: index) equals: (payloads at: index) ].
+	children do: [ :each | self assert: each waitForExit isSuccess ]
+]
