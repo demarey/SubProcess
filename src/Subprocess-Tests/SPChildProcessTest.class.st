@@ -684,3 +684,18 @@ SPChildProcessTest >> testAChildThatCannotBeServicedIsGivenUpAndTheOthersCarryOn
 		description: 'the reason is kept'.
 	self assert: broken stdout atEnd
 ]
+
+{ #category : 'tests - release' }
+SPChildProcessTest >> testReleasingAChildWhoseExitWasSeenForgetsIt [
+	"The Shim reports an exit once: such a process must not be handed back to be polled again"
+
+	| child |
+	child := self spawn.
+	shim lastChild endWithoutEndingOutputs: (SPExitStatus exitCode: 0).
+	system poller tick.
+	child release.
+	self assert: shim lastChild isForgotten.
+	self assert: shim lastChild hasStdoutClosed.
+	self deny: child isAttached.
+	self assert: child waitForExit isSuccess
+]

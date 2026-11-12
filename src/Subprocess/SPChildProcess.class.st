@@ -157,7 +157,7 @@ SPChildProcess >> release [
 	monitor critical: [
 		self isAttached ifTrue: [
 			self closeStreams.
-			shim release: process.
+			self giveUpProcess.
 			self detach ] ]
 ]
 
@@ -311,4 +311,13 @@ SPChildProcess >> detachedDescription [
 	^ failure
 		  ifNil: [ 'The child process is no longer attached to the image' ]
 		  ifNotNil: [ 'The child process was given up after an error: ' , failure ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> giveUpProcess [
+	"The Shim reports an exit once. If mine was reported, nobody may ask for it again; if not, somebody still has to, or I would stay a zombie."
+
+	self isRunning
+		ifTrue: [ shim release: process ]
+		ifFalse: [ shim forget: process ]
 ]
