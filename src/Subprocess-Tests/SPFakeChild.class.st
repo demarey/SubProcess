@@ -16,6 +16,7 @@ Class {
 		'acceptLimit',
 		'closedStreams',
 		'exitReported',
+		'readFailure',
 		'exitPollCount',
 		'forgotten',
 		'postponedCloses',
@@ -141,6 +142,7 @@ SPFakeChild >> read: aStreamNumber [
 
 	| pending |
 	self ensureOpen: aStreamNumber.
+	readFailure ifNotNil: [ SPError signal: readFailure ].
 	pending := outputs at: aStreamNumber.
 	pending ifNotEmpty: [ ^ pending removeFirst ].
 	^ (endedOutputs includes: aStreamNumber) ifTrue: [ nil ] ifFalse: [ #[  ] ]
@@ -283,4 +285,11 @@ SPFakeChild >> exitPollCount [
 	"How many times I was asked whether I have ended: at least once per service"
 
 	^ exitPollCount
+]
+
+{ #category : 'scripting' }
+SPFakeChild >> failReadingWith: aMessage [
+	"As when the operating system refuses a read"
+
+	readFailure := aMessage
 ]

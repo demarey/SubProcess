@@ -26,7 +26,8 @@ Class {
 		'monitor',
 		'deliveries',
 		'exitCallbacks',
-		'finished'
+		'finished',
+		'failure'
 	],
 	#category : 'Subprocess',
 	#package : 'Subprocess'
@@ -261,7 +262,7 @@ SPChildProcess >> waitForExitFor: aDuration [
 { #category : 'private' }
 SPChildProcess >> attachedProcess [
 
-	^ process ifNil: [ SPInvalidHandle signal: 'The child process is no longer attached to the image' ]
+	^ process ifNil: [ SPInvalidHandle signal: self detachedDescription ]
 ]
 
 { #category : 'private' }
@@ -294,4 +295,20 @@ SPChildProcess >> setIdentifiers: someChildIdentifiers shim: aShim poller: aPoll
 	stdin := SPChildInput stream: someChildIdentifiers stdin poller: aPoller monitor: monitor.
 	stdout := SPChildOutput stream: someChildIdentifiers stdout monitor: monitor.
 	stderr := SPChildOutput stream: someChildIdentifiers stderr monitor: monitor
+]
+
+{ #category : 'servicing' }
+SPChildProcess >> abandonBecause: anError [
+	"Sent by the Poller: servicing me failed. My identifiers cannot be trusted any more: forget them, and remember why."
+
+	failure := anError messageText.
+	self abandon
+]
+
+{ #category : 'private' }
+SPChildProcess >> detachedDescription [
+
+	^ failure
+		  ifNil: [ 'The child process is no longer attached to the image' ]
+		  ifNotNil: [ 'The child process was given up after an error: ' , failure ]
 ]

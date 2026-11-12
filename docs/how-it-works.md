@@ -247,6 +247,10 @@ that case, so such a mistake fails at once instead of hanging.
 The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
 nobody waits for a condition.
 
+An error while servicing one child does not stop the Poller. That child is given up: the image
+detaches from it without touching the Shim again, and the reason is kept in the message of the
+`SPInvalidHandle` it signals from then on. The other children carry on.
+
 Callbacks (`onStdout:`, `onStderr:`, `onExit:`) do not run in the Poller. Each child has an
 `SPDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
 callback therefore delays neither the Poller nor other children, and one child's callbacks run in

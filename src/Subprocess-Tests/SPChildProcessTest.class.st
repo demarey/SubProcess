@@ -664,3 +664,23 @@ SPChildProcessTest >> testAPollerNeverServicesChildrenOfAnEarlierImageSession [
 	self deny: child isAttached.
 	self should: [ child waitForExit ] raise: SPInvalidHandle
 ]
+
+{ #category : 'tests - failures' }
+SPChildProcessTest >> testAChildThatCannotBeServicedIsGivenUpAndTheOthersCarryOn [
+	"An error while servicing one child must not stop the Poller for the others"
+
+	| broken healthy |
+	broken := self spawn.
+	shim lastChild failReadingWith: 'Bad file descriptor'.
+	healthy := self spawn.
+	shim lastChild exitWith: 0.
+	system poller tick.
+	self assert: healthy exitStatus isSuccess.
+	self deny: broken isAttached.
+	self
+		should: [ broken waitForExit ]
+		raise: SPInvalidHandle
+		whoseDescriptionIncludes: 'Bad file descriptor'
+		description: 'the reason is kept'.
+	self assert: broken stdout atEnd
+]

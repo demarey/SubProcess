@@ -128,7 +128,7 @@ SPPoller >> tick [
 	serviced := mutex critical: [ children copy ].
 	progressed := false.
 	serviced do: [ :each |
-		each service ifTrue: [ progressed := true ].
+		(self service: each) ifTrue: [ progressed := true ].
 		each needsService ifFalse: [ mutex critical: [ children remove: each ifAbsent: [  ] ] ] ].
 	^ progressed
 ]
@@ -168,4 +168,15 @@ SPPoller >> abandonChildrenOfAnEarlierSession [
 SPPoller >> currentSession [
 
 	^ Smalltalk session
+]
+
+{ #category : 'private' }
+SPPoller >> service: aChildProcess [
+	"Answer whether it made progress. An error with one Child Process must not stop me for the others: that child is given up, the others carry on."
+
+	^ [ aChildProcess service ]
+		  on: Error
+		  do: [ :error |
+			  aChildProcess abandonBecause: error.
+			  true ]
 ]
