@@ -252,6 +252,12 @@ one read buffer, the list of released processes and the table of write memory. E
 messages therefore runs inside one mutex of its own, so that the Poller cannot slip in between a
 call to the Shim and the reading of its outcome.
 
+The places the Shim writes its answers to (the error code, the three answers of an exit poll, the
+bytes read) are kept by `SPLibrary` and reused for every call; the mutex makes that safe. A fresh one
+per call was measured about a third slower, because a byte array handed to C gets pinned. One per
+child was rejected: no faster, and it would lean on the child's monitor and put an FFI detail in the
+domain objects. The class comment of `SPLibrary` records this.
+
 An error while servicing one child does not stop the Poller. That child is given up: the image
 detaches from it without touching the Shim again, and the reason is kept in the message of the
 `SPInvalidHandle` it signals from then on. The other children carry on.

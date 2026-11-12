@@ -7,6 +7,12 @@ The C library is stateless: it keeps nothing between two calls. Spawning answers
 
 I keep only what belongs to no single owner: the processes that were released while still running, which I collect once they have ended, and the memory the C library needs between two writes to a stdin (on Windows; none elsewhere), which is an FFI matter the rest of the code never sees.
 
+Three choices about how I am called, all measured on the read and the exit poll of one child:
+
+- One Pharo Process at a time. Every shim message runs inside my mutex (see #exclusively:). The monitor of a Child Process cannot do this for me: what I keep is shared by all children, and the Poller can interrupt any other Pharo Process between a call to the C library and the reading of its outcome.
+- The places the C library writes its answers to are mine and reused: one for the error code (#osError), three for the exit poll (#exitHolders), one for the bytes read (#readBuffer). The mutex is what makes sharing them safe. A fresh one per call would need no such argument, but it cost about a third more per call: a ByteArray given to the C library gets pinned, and that is slow for an object that lives for one call.
+- Not one holder per Child Process. It would be no faster than a shared one, it would rely on the monitor of the child, which is not mine, it would put an FFI detail into the domain objects, and spawning and the released processes have no child to keep it in.
+
 The library file is looked up by UFFI, first of all next to the image.
 "
 Class {
@@ -15,6 +21,7 @@ Class {
 	#instVars : [
 		'readBuffer',
 		'osError',
+		'exitHolders',
 		'released',
 		'writeStates',
 		'mutex'
@@ -138,7 +145,7 @@ SPLibrary >> newIntHolder [
 
 { #category : 'private' }
 SPLibrary >> osError [
-	"Where the Shim writes the operating-system error code of a call that failed"
+	"Where the C library writes the operating-system error code of a call that failed. It belongs to no Child Process: it is only meaningful between a call and the reading of its outcome, both inside #exclusively:. Whose error it is, is known by whoever sent me the message."
 
 	^ osError ifNil: [ osError := self newIntHolder ]
 ]
@@ -148,9 +155,9 @@ SPLibrary >> pollExitOf: aProcessId [
 	"The Exit Status, or nil while the process runs. Once it answered a status, the process must not be polled again."
 
 	| exited exitCode terminationSignal |
-	exited := self newIntHolder.
-	exitCode := self newIntHolder.
-	terminationSignal := self newIntHolder.
+	exited := self exitHolders first.
+	exitCode := self exitHolders second.
+	terminationSignal := self exitHolders third.
 	self succeed: (self
 			 sp_poll_exit: aProcessId
 			 exited: exited
@@ -165,6 +172,7 @@ SPLibrary >> pollExitOf: aProcessId [
 
 { #category : 'private' }
 SPLibrary >> readBuffer [
+	"Where the C library writes the bytes of a read. Reused: #read: answers a copy of what was read."
 
 	^ readBuffer ifNil: [ readBuffer := ByteArray new: self class transferSize ]
 ]
@@ -502,7 +510,7 @@ SPLibrary >> writeStates [
 
 { #category : 'private' }
 SPLibrary >> exclusively: aBlock [
-	"Every child shares my error holder, my read buffer and my tables, and the Poller can interrupt any other Pharo Process between a call to the Shim and the reading of its outcome. The Shim never waits, so nobody is kept out for long."
+	"Let one Pharo Process at a time talk to the C library. What I keep is shared by every Child Process, and the Poller can interrupt any other Pharo Process between a call and the reading of its outcome. The C library never waits, so nobody is kept out for long. Measured cost: about a third of a microsecond per call."
 
 	^ self mutex critical: aBlock
 ]
@@ -519,4 +527,11 @@ SPLibrary >> initialize [
 
 	super initialize.
 	mutex := Mutex new
+]
+
+{ #category : 'private' }
+SPLibrary >> exitHolders [
+	"Where the C library writes the three answers of an exit poll: whether the process has ended, its exit code, the signal that ended it. Reused for every poll, like #osError; the C library writes the last two whenever it reports an end, so nothing is left over from the poll of another process."
+
+	^ exitHolders ifNil: [ exitHolders := (1 to: 3) collect: [ :each | self newIntHolder ] ]
 ]
