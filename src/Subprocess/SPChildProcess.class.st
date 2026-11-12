@@ -1,0 +1,291 @@
+"
+I am a Child Process: an operating-system process spawned from a Command, running or finished.
+
+	child := (SPCommand program: 'sort') spawn.
+	child stdin nextPutAllText: 'b
+a
+'; close.
+	child stdout text upToEnd.
+	child waitForExit.
+
+Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. Instead of reading my output, callbacks can be given with #onStdout:, #onStderr: and #onExit:.
+
+Once I have ended and all my output was collected, the image detaches from me by itself. #release detaches from me while I am still running, without stopping me.
+"
+Class {
+	#name : 'SPChildProcess',
+	#superclass : 'Object',
+	#instVars : [
+		'shim',
+		'handle',
+		'pid',
+		'exitStatus',
+		'stdin',
+		'stdout',
+		'stderr',
+		'monitor',
+		'deliveries',
+		'exitCallbacks',
+		'finished'
+	],
+	#category : 'Subprocess',
+	#package : 'Subprocess'
+}
+
+{ #category : 'instance creation' }
+SPChildProcess class >> handle: aHandle shim: aShim command: aCommand [
+
+	^ self new setHandle: aHandle shim: aShim command: aCommand
+]
+
+{ #category : 'servicing' }
+SPChildProcess >> abandon [
+	"The handle is no longer valid: forget it without touching the Shim"
+
+	monitor critical: [ self detach ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> attachedHandle [
+
+	^ handle ifNil: [ SPInvalidHandle signal: 'The child process is no longer attached to the image' ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> deliveries [
+
+	^ deliveries ifNil: [ deliveries := SPDeliveryQueue new ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> detach [
+
+	handle := nil.
+	stdin abandon.
+	stdout end.
+	stderr end.
+	monitor signalAll
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> exitStatus [
+	"nil while I am running"
+
+	^ exitStatus
+]
+
+{ #category : 'private' }
+SPChildProcess >> finish [
+	"I have ended and everything I wrote was collected: nothing is left to ask of the Shim"
+
+	finished := true.
+	self releaseHandle.
+	stdin abandon.
+	exitCallbacks do: [ :each | self scheduleExitCallback: each ]
+]
+
+{ #category : 'initialization' }
+SPChildProcess >> initialize [
+
+	super initialize.
+	monitor := SPMonitor new.
+	exitCallbacks := OrderedCollection new.
+	finished := false
+]
+
+{ #category : 'testing' }
+SPChildProcess >> isAttached [
+	"Whether the image can still observe and reach me"
+
+	^ handle isNotNil
+]
+
+{ #category : 'private' }
+SPChildProcess >> isComplete [
+	"Whether I have ended and nothing of mine is left to transfer"
+
+	^ self isRunning not and: [ stdin hasWork not and: [ stdout isEnded and: [ stderr isEnded ] ] ]
+]
+
+{ #category : 'testing' }
+SPChildProcess >> isRunning [
+	"As far as the image knows"
+
+	^ exitStatus isNil
+]
+
+{ #category : 'stopping' }
+SPChildProcess >> kill [
+	"Force me to stop. Does nothing if I have ended."
+
+	self stopWith: [ :attached | shim kill: attached ]
+]
+
+{ #category : 'servicing' }
+SPChildProcess >> needsService [
+	"Whether the Poller still has something to do for me"
+
+	^ self isAttached
+]
+
+{ #category : 'private' }
+SPChildProcess >> observeExit [
+
+	self isRunning ifFalse: [ ^ false ].
+	exitStatus := shim exitStatusOf: handle.
+	^ exitStatus isNotNil
+]
+
+{ #category : 'callbacks' }
+SPChildProcess >> onExit: aBlock [
+	"Evaluate aBlock with my Exit Status once I have ended and all my output was delivered"
+
+	monitor critical: [
+		exitCallbacks add: aBlock.
+		finished ifTrue: [ self scheduleExitCallback: aBlock ] ]
+]
+
+{ #category : 'callbacks' }
+SPChildProcess >> onStderr: aBlock [
+	"Evaluate aBlock with the bytes I write to stderr, as they arrive. They can then no longer be read from #stderr."
+
+	stderr deliverTo: aBlock through: self deliveries
+]
+
+{ #category : 'callbacks' }
+SPChildProcess >> onStdout: aBlock [
+	"Evaluate aBlock with the bytes I write to stdout, as they arrive. They can then no longer be read from #stdout."
+
+	stdout deliverTo: aBlock through: self deliveries
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> pid [
+
+	^ pid
+]
+
+{ #category : 'stopping' }
+SPChildProcess >> release [
+	"Give me up: the image detaches from me, but I am not stopped"
+
+	monitor critical: [
+		self isAttached ifTrue: [
+			self releaseHandle.
+			self detach ] ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> releaseHandle [
+
+	shim release: handle.
+	handle := nil
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> result [
+	"My Exit Status and everything I wrote. Suspends the active Pharo Process until I have ended."
+
+	| status |
+	status := self waitForExit.
+	^ SPResult exitStatus: status stdout: stdout upToEnd stderr: stderr upToEnd
+]
+
+{ #category : 'private' }
+SPChildProcess >> scheduleExitCallback: aBlock [
+
+	self deliveries schedule: [ aBlock value: exitStatus ]
+]
+
+{ #category : 'servicing' }
+SPChildProcess >> service [
+	"Sent by the Poller: bring me up to date with the operating system. Answer whether anything happened."
+
+	^ monitor critical: [
+		  | progressed |
+		  progressed := self isAttached and: [ self transfer ].
+		  progressed ifTrue: [ monitor signalAll ].
+		  (self isAttached and: [ self isComplete ]) ifTrue: [ self finish ].
+		  progressed ]
+]
+
+{ #category : 'initialization' }
+SPChildProcess >> setHandle: aHandle shim: aShim command: aCommand [
+
+	handle := aHandle.
+	shim := aShim.
+	pid := shim pidOf: handle.
+	stdin := SPChildInput wiredIf: aCommand stdinWiring isPipe.
+	stdout := SPChildOutput streamNumber: 1 wiredIf: aCommand stdoutWiring isPipe.
+	stderr := SPChildOutput streamNumber: 2 wiredIf: aCommand hasPipedStderr
+]
+
+{ #category : 'stopping' }
+SPChildProcess >> signal: aSignalNumber [
+	"Send me an operating-system signal. Not on Windows. Does nothing if I have ended."
+
+	self stopWith: [ :attached | shim signal: aSignalNumber to: attached ]
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> stderr [
+	"What I write to stderr, as an SPChildOutput"
+
+	^ stderr
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> stdin [
+	"What I read from stdin, as an SPChildInput"
+
+	^ stdin
+]
+
+{ #category : 'accessing' }
+SPChildProcess >> stdout [
+	"What I write to stdout, as an SPChildOutput"
+
+	^ stdout
+]
+
+{ #category : 'private' }
+SPChildProcess >> stopWith: aBlock [
+
+	monitor critical: [ self isRunning ifTrue: [ aBlock value: self attachedHandle ] ]
+]
+
+{ #category : 'stopping' }
+SPChildProcess >> terminate [
+	"Ask me to stop: graceful on macOS and Linux, forced on Windows. Does nothing if I have ended."
+
+	self stopWith: [ :attached | shim terminate: attached ]
+]
+
+{ #category : 'private' }
+SPChildProcess >> transfer [
+	"Answer whether anything happened"
+
+	| exited flushed collectedStdout collectedStderr |
+	exited := self observeExit.
+	flushed := stdin flushTo: handle of: shim.
+	collectedStdout := stdout collectFrom: handle of: shim.
+	collectedStderr := stderr collectFrom: handle of: shim.
+	^ exited or: [ flushed or: [ collectedStdout or: [ collectedStderr ] ] ]
+]
+
+{ #category : 'waiting' }
+SPChildProcess >> waitForExit [
+	"Suspend the active Pharo Process until I have ended. Answer my Exit Status."
+
+	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] ].
+	^ exitStatus ifNil: [ self attachedHandle ]
+]
+
+{ #category : 'waiting' }
+SPChildProcess >> waitForExitFor: aDuration [
+	"Like #waitForExit, but give up after aDuration and answer nil. I keep running."
+
+	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] upTo: aDuration ].
+	self isRunning ifTrue: [ self attachedHandle ].
+	^ exitStatus
+]

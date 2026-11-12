@@ -1,0 +1,202 @@
+"
+I test Subprocess end to end: real Child Processes spawned through the real Shim. The children are the test helper program built with the Shim; I am skipped unless the environment variable SP_TEST_HELPER holds its path.
+"
+Class {
+	#name : 'SPShimIntegrationTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'system'
+	],
+	#category : 'Subprocess-Tests',
+	#package : 'Subprocess-Tests'
+}
+
+{ #category : 'accessing' }
+SPShimIntegrationTest class >> defaultTimeLimit [
+
+	^ 30 seconds
+]
+
+{ #category : 'running' }
+SPShimIntegrationTest >> helper: arguments [
+	"A Command running the test helper program"
+
+	^ (SPCommand program: self helperPath) arguments: arguments
+]
+
+{ #category : 'running' }
+SPShimIntegrationTest >> helperPath [
+
+	^ OSEnvironment current at: 'SP_TEST_HELPER' ifAbsent: [ self skip: 'SP_TEST_HELPER is not set' ]
+]
+
+{ #category : 'running' }
+SPShimIntegrationTest >> setUp [
+
+	super setUp.
+	self helperPath.
+	system := SPSystem shim: SPLibrary uniqueInstance poller: SPPoller new
+]
+
+{ #category : 'running' }
+SPShimIntegrationTest >> tearDown [
+
+	system ifNotNil: [ system releaseChildren ].
+	super tearDown
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testArgumentsReachTheChildUnchanged [
+
+	| result |
+	result := (self helper: #( 'args' 'two words' '' 'été "quoted"' )) runIn: system.
+	self assert: result stdoutString equals: '[two words][][été "quoted"]'
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testCallbacksReceiveTheOutputAndTheExit [
+
+	| child received exited |
+	received := WriteStream on: ByteArray new.
+	exited := Semaphore new.
+	child := (self helper: #( 'out' '100000' )) spawnIn: system.
+	child onStdout: [ :bytes | received nextPutAll: bytes ].
+	child onExit: [ :status | exited signal ].
+	self deny: (exited waitTimeoutSeconds: 10).
+	self assert: received contents size equals: 100000
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testChildRunsInTheGivenWorkingDirectory [
+
+	| directory result |
+	directory := FileLocator temp asFileReference resolve canonicalize.
+	result := ((self helper: #( 'cwd' )) workingDirectory: directory) runIn: system.
+	self assert: result stdoutString asFileReference canonicalize equals: directory
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testEnvironmentIsInheritedAndCanBeOverridden [
+
+	| result |
+	result := ((self helper: #( 'env' 'SP_TEST_VARIABLE' )) environmentAt: 'SP_TEST_VARIABLE' put: 'çava') runIn: system.
+	self assert: result stdoutString equals: 'çava'.
+	result := (self helper: #( 'env' 'SP_TEST_HELPER' )) runIn: system.
+	self assert: result stdoutString equals: self helperPath
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testExitCodeIsReported [
+
+	| result |
+	result := (self helper: #( 'exit' '3' )) runIn: system.
+	self assert: result exitStatus equals: (SPExitStatus exitCode: 3)
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testImageKeepsRunningWhileWaitingForAChild [
+
+	| ticks ticker |
+	ticks := 0.
+	ticker := [ [ ticks := ticks + 1. (Delay forMilliseconds: 10) wait ] repeat ] fork.
+	[ (self helper: #( 'sleep' '300' )) runIn: system ] ensure: [ ticker terminate ].
+	self assert: ticks > 10
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testInputReachesTheChildAndItsAnswerComesBack [
+
+	| child |
+	child := (self helper: #( 'echo' )) spawnIn: system.
+	child stdin nextPutAllText: 'héllo'; close.
+	self assert: child stdout text upToEnd equals: 'héllo'.
+	self assert: child waitForExit isSuccess
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testKilledChildEnds [
+
+	| child status |
+	child := (self helper: #( 'sleep' '20000' )) spawnIn: system.
+	child kill.
+	status := child waitForExitFor: 10 seconds.
+	self assert: status isNotNil.
+	self deny: status isSuccess
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testLargeInputAndOutputPassWithoutStalling [
+
+	| child megabyte echoed |
+	megabyte := ByteArray new: 1048576 withAll: 120.
+	child := (self helper: #( 'echo' )) spawnIn: system.
+	[ child stdin nextPutAll: megabyte; close ] fork.
+	echoed := child stdout upToEnd.
+	self assert: echoed size equals: megabyte size.
+	self assert: echoed equals: megabyte
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testLargeOutputOnBothStreamsIsFullyCollected [
+
+	| result |
+	result := (self helper: #( 'both' '1048576' )) runIn: system.
+	self assert: result stdout size equals: 1048576.
+	self assert: result stderr size equals: 1048576
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testLibraryHasTheExpectedVersion [
+
+	SPLibrary uniqueInstance ensureAbiVersion: SPLibrary abiVersion.
+	self
+		should: [ SPLibrary uniqueInstance ensureAbiVersion: SPLibrary abiVersion + 1 ]
+		raise: SPLibraryVersionMismatch
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testMergedStderrComesWithStdout [
+
+	| result |
+	result := (self helper: #( 'both' '3' )) mergeStderr runIn: system.
+	self assert: result stdoutString equals: 'oooeee'.
+	self assert: result stderr isEmpty
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testMissingProgramCannotBeSpawned [
+
+	self
+		should: [ (SPCommand program: '/no/such/program') runIn: system ]
+		raise: SPSpawnFailed
+		whoseDescriptionIncludes: '/no/such/program'
+		description: 'the failure names the program'
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testReleasedChildKeepsRunning [
+
+	| child |
+	child := (self helper: #( 'sleep' '200' )) spawnIn: system.
+	child release.
+	self deny: child isAttached.
+	self should: [ child waitForExit ] raise: SPInvalidHandle
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testRunWithTimeoutKillsAChildThatTakesTooLong [
+
+	self
+		should: [ (self helper: #( 'sleep' '20000' )) runWithTimeout: 100 milliSeconds in: system ]
+		raise: SPTimeout
+]
+
+{ #category : 'tests' }
+SPShimIntegrationTest >> testWritingToAChildThatEndedSignalsABrokenPipe [
+
+	| child |
+	child := (self helper: #( 'exit' '0' )) spawnIn: system.
+	self
+		should: [ child stdin nextPutAll: (ByteArray new: 1048576) ]
+		raise: SPBrokenPipe
+]

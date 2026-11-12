@@ -1,0 +1,258 @@
+# User guide
+
+Subprocess runs other programs from a Pharo 14 image: you describe what to run as a **Command**,
+spawn it to get a **Child Process**, and read, write and wait on it. The image keeps running
+meanwhile.
+
+- [Installing](#installing)
+- [Running a program to its end](#running-a-program-to-its-end)
+- [Describing what to run](#describing-what-to-run)
+- [Talking to a running child](#talking-to-a-running-child)
+- [Callbacks](#callbacks)
+- [Stopping and releasing](#stopping-and-releasing)
+- [Errors](#errors)
+- [Things that surprise people](#things-that-surprise-people)
+- [Differences between platforms](#differences-between-platforms)
+
+## Installing
+
+```smalltalk
+Metacello new
+	baseline: 'Subprocess';
+	repository: 'github://demarey/CSubProcess:main/src';
+	load.
+```
+
+Subprocess needs a small C library next to the image: `libsubprocess_shim.dylib` on macOS,
+`libsubprocess_shim.so` on Linux, `subprocess_shim.dll` on Windows. Loading the baseline downloads
+the one for your machine from the releases of the repository. If that fails — no network, no release
+for your platform — loading still succeeds and tells you so; build the library yourself (see the
+[developer guide](developer-guide.md#building-the-shim)) and copy it next to the image.
+
+A library that is already next to the image is never replaced.
+
+Load only the code without the tests with `load: 'core'`.
+
+## Running a program to its end
+
+```smalltalk
+result := ((SPCommand program: 'git') arguments: #( 'status' '--short' )) run.
+
+result isSuccess.          "true if the exit code is 0"
+result exitStatus.         "exit code 0"
+result stdoutString.       "what it wrote to stdout, decoded as UTF-8"
+result stderrString.
+result stdout.             "the same as a ByteArray"
+```
+
+`run` gives the child no input: its stdin is closed at once.
+
+Two variants signal an error instead of leaving the check to you:
+
+```smalltalk
+(SPCommand program: 'make') runChecked.                 "SPNonZeroExit unless it exits with 0"
+(SPCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPTimeout"
+```
+
+`SPNonZeroExit` carries the whole result (`error result stderrString`). `SPTimeout` carries what the
+child had written until it was killed (`error stdout`, `error stderr`).
+
+A program that cannot be started at all — not found, not executable — signals `SPSpawnFailed`
+from any of these, with the reason given by the operating system.
+
+## Describing what to run
+
+A Command is immutable. Each message below answers a changed copy, so they chain:
+
+```smalltalk
+command := ((SPCommand program: 'npm')
+	arguments: #( 'run' 'build' ))
+	workingDirectory: '/my/project'.
+```
+
+| Message | Effect |
+|---|---|
+| `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe |
+| `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs |
+| `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable |
+| `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
+| `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
+| `mergeStderr` | stderr arrives on stdout, in the order written |
+| `showConsole` | Windows only: let the child open a console window |
+
+**The program.** A name without a directory (`'git'`) is searched in `PATH`. A relative path
+(`'./tool'`) is relative to the image's working directory, whatever `workingDirectory:` says.
+
+**Stream wiring.** Each of the three Streams is connected to one of:
+
+- `SPStreamWiring pipe` (the default) — the image: you read or write it;
+- `SPStreamWiring inherit` — the image's own stream, typically the terminal Pharo was started from;
+- `SPStreamWiring null` — nowhere: reads end at once, writes are discarded.
+
+```smalltalk
+quiet := (SPCommand program: 'make') stderr: SPStreamWiring null.
+```
+
+**Shell commands.** To use pipes, redirections or wildcards, run a shell:
+
+```smalltalk
+(SPCommand shellCommand: 'ls *.st | wc -l') run stdoutString.
+```
+
+This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /c` on Windows. The two shells have different
+syntax, so a shell command is not portable. Never build one from text you do not control: use
+`arguments:` instead, which involves no shell.
+
+## Talking to a running child
+
+`spawn` answers at once, while the child runs:
+
+```smalltalk
+child := (SPCommand program: 'sort') spawn.
+
+child stdin nextPutAllText: 'pear
+apple
+'.
+child stdin close.
+
+child stdout text upToEnd.   "'apple
+pear
+'"
+child waitForExit.           "exit code 0"
+```
+
+### Reading
+
+`child stdout` and `child stderr` are the child's output as bytes:
+
+| Message | Answers | Waits? |
+|---|---|---|
+| `upToEnd` | all remaining bytes | until the Stream ends |
+| `nextAvailable` | the bytes collected since the last read, possibly none | never |
+| `atEnd` | whether nothing is left and nothing more will come | never |
+
+`child stdout text` reads the same Stream as UTF-8 text, with `upToEnd`, `nextAvailable` and
+`nextLine`. `nextLine` waits for a complete line and answers it without its line end, or `nil` at the
+end. A character cut in two by a read is decoded once its second half arrives. Bytes that are not
+valid UTF-8 become `�` instead of an error.
+
+```smalltalk
+child := ((SPCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' )) spawn.
+[ (line := child stdout text nextLine) isNotNil ] whileTrue: [ Transcript show: line; cr ].
+```
+
+### Writing
+
+`child stdin` takes `nextPutAll: aByteArray`, `nextPutAllText: aString` (written as UTF-8) and
+`close`.
+
+Writing waits until the child has accepted everything. `close` does not wait; it ends the child's
+input once everything written before it has been accepted. Many programs — `sort`, `cat`, `wc` —
+produce their output only after their input ended, so do not forget it.
+
+### Waiting
+
+| Message | Answers |
+|---|---|
+| `waitForExit` | the Exit Status, once the child has ended |
+| `waitForExitFor: 5 seconds` | the Exit Status, or `nil` if it is still running; the child keeps running |
+| `result` | waits for the end, answers an `SPResult` like `run` does |
+| `isRunning`, `exitStatus`, `pid` | the state right now, without waiting |
+
+An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended by a signal —
+`wasTerminatedBySignal` and `terminationSignal`; `exitCode` is then `nil`.
+
+## Callbacks
+
+Instead of reading, you can be called as things happen:
+
+```smalltalk
+child := (SPCommand program: 'make') spawn.
+child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
+child onStderr: [ :bytes | Transcript show: bytes utf8Decoded ].
+child onExit: [ :status | Transcript show: 'done: ' , status printString; cr ].
+```
+
+- The blocks run in a Pharo Process of their own, one per child, in order. The exit block runs after
+  the last output block.
+- Bytes arrive in chunks of arbitrary size, not line by line, and a chunk can end in the middle of a
+  character.
+- Output given to a callback can no longer be read from `stdout` / `stderr`; trying signals an error.
+- A callback set late still receives what was collected before, and `onExit:` set after the end is
+  still called.
+- To touch the UI from a callback, go through `UIManager default defer: [ ... ]`.
+
+## Stopping and releasing
+
+| Message | Effect |
+|---|---|
+| `terminate` | asks the child to stop (SIGTERM); it may clean up, or ignore it |
+| `kill` | stops it at once |
+| `signal: 2` | sends that signal; not on Windows |
+| `release` | gives the child up: it keeps running, the image forgets it |
+
+Stopping a child that has already ended does nothing. Stopping does not wait: follow it with
+`waitForExit` if you need the child to be gone.
+
+After `release`, reading answers what was collected so far and then the end; waiting or stopping
+signals `SPInvalidHandle`. You rarely need it: a child that ends is cleaned up by itself.
+
+## Errors
+
+All are subclasses of `SPError`.
+
+| Error | When |
+|---|---|
+| `SPSpawnFailed` | the program could not be started |
+| `SPNonZeroExit` | `runChecked` and the exit code was not 0 |
+| `SPTimeout` | `runWithTimeout:` and the time was up |
+| `SPBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
+| `SPInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
+| `SPLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
+
+## Things that surprise people
+
+**Waiting in the UI process freezes the UI.** Waiting suspends the Pharo Process that waits. Evaluate
+`aCommand run` in a Playground and that Process is the UI: windows stop responding until the child
+ends, although the rest of the image keeps running. For anything that takes time, fork or use
+callbacks:
+
+```smalltalk
+[ result := command run.
+  UIManager default defer: [ self show: result ] ] fork.
+```
+
+**Output is kept until you read it.** Everything a child writes is collected in the image at once.
+That is why `run` can never deadlock, but a child that writes gigabytes you never read will use
+gigabytes. Read as you go, use a callback, or wire the Stream to `SPStreamWiring null`.
+
+**`upToEnd` can outlast the child.** A Stream ends when *every* process holding it has closed it. If
+your child starts a background process of its own that keeps stdout open, `upToEnd`, `result` and
+`run` wait for that one too. `waitForExit` does not.
+
+**Children do not see a terminal.** Connected to pipes, many programs change behaviour: no colours,
+no progress bars, output held back in large blocks. If you need lines as they are produced, look for
+the program's own option to flush or unbuffer.
+
+**Children do not survive in the image.** Save the image with a child running and start it again:
+the child may still be running, but the image can no longer reach it and answers `SPInvalidHandle`.
+
+**Stopping a child does not stop its children.** `kill` on a shell leaves the programs the shell
+started running.
+
+**One reader per Stream.** Two Pharo Processes reading the same output each get part of it.
+
+## Differences between platforms
+
+| | macOS, Linux | Windows |
+|---|---|---|
+| `terminate` | polite (SIGTERM) | same as `kill` |
+| `signal:` | works | signals an error |
+| Exit Status | exit code, or terminating signal | exit code only; 1 when stopped by `terminate` or `kill` |
+| `shellCommand:` | `/bin/sh -c` | `cmd.exe /c` |
+| batch files | — | `.bat` / `.cmd` need `shellCommand:` |
+| program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
+| text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |
+| console window | — | hidden unless `showConsole` |
+
+Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.

@@ -1,0 +1,184 @@
+# Developer guide
+
+How to build, test and change Subprocess. Read [how it works](how-it-works.md) first; the vocabulary
+is in [CONTEXT.md](../CONTEXT.md).
+
+## Layout
+
+```
+c/include/subprocess_shim.h   the whole C interface
+c/src/sp_posix.c              macOS and Linux backend
+c/src/sp_win32.c              Windows backend
+c/src/sp_common.c             what the backends share
+c/test/sp_tests.c             tests of the C interface
+c/test/sp_test_helper.c       the program the tests spawn
+c/test/sp_test.h              the test macros
+c/Makefile                    local build, macOS and Linux
+c/CMakeLists.txt              build for all platforms and for CI
+src/Subprocess/               the Pharo code (Tonel)
+src/Subprocess-Tests/         its tests
+src/BaselineOfSubprocess/     how to load it
+scripts/run-pharo-tests.st    runs the Pharo tests from the command line
+.github/workflows/build.yml   CI: build, test, release binaries
+docs/adr/                     decisions that are hard to reverse
+```
+
+## Building the shim
+
+On macOS and Linux, with only a C compiler:
+
+```bash
+make -C c test lib
+```
+
+That builds into `build/`, runs the C tests, and produces `libsubprocess_shim.dylib` or `.so`.
+
+On any platform with CMake (the only way on Windows):
+
+```bash
+cmake -S c -B build && cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+From macOS or Linux, the Windows backend can at least be compiled with MinGW, which catches most
+mistakes before CI does:
+
+```bash
+x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/subprocess_shim.dll c/src/sp_win32.c c/src/sp_common.c
+```
+
+Warnings are errors in every build.
+
+## Running the tests
+
+**C tests.** `make -C c test`, or directly:
+
+```bash
+build/sp_tests build/sp_test_helper
+```
+
+The argument is the path of the helper program. Each test prints `ok` or `FAIL` with the failed
+check; the exit code is non-zero if any failed.
+
+**Pharo tests.** The library must be next to the image, and `SP_TEST_HELPER` must hold the path of
+the helper, otherwise the end-to-end tests are skipped:
+
+```bash
+cp build/libsubprocess_shim.dylib /path/to/image/directory/
+SP_TEST_HELPER=$PWD/build/sp_test_helper pharo /path/to/Pharo.image st scripts/run-pharo-tests.st
+```
+
+The script loads the code from the working directory (or from `SP_REPOSITORY`), runs every test and
+does not save the image. In the image itself, run the `Subprocess-Tests` package from the test
+runner; start Pharo with `SP_TEST_HELPER` set to include the end-to-end tests.
+
+| Test class | Tests | Needs the library |
+|---|---|---|
+| `SPExitStatusTest`, `SPResultTest`, `SPCommandTest` | the value objects | no |
+| `SPChildProcessTest` | a Child Process against a fake shim, stepped by hand | no |
+| `SPRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake shim | no |
+| `SPPollerTest` | the Poller running by itself, against a fake shim | no |
+| `SPLibraryInstallerTest` | download names and locations, in a memory file system | no |
+| `SPShimIntegrationTest` | real children through the real library | yes |
+
+## How we work
+
+**Test first.** Write one failing test, make it pass with the least code, tidy up, repeat. No
+production code without a test that needed it, in C as in Pharo.
+
+**Test at the agreed seams, not inside.**
+
+- *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
+  through that interface. Static functions are never tested directly.
+- *Pharo, without a child:* the ten shim messages. `SPFakeShim` hands out `SPFakeChild` objects that
+  a test scripts — `writeStdout:`, `exitWith:`, `acceptAtMost:`, `breakStdin`,
+  `postponeClosingStdin:` — and `SPSteppedPoller` only moves when the test sends `tick`. This makes
+  every interleaving reproducible: partial writes, output after exit, a close that must be retried.
+- *Pharo, end to end:* `SPCommand` and `SPChildProcess` against the real library.
+
+A new behaviour usually gets a C test, a fake-shim test for the Pharo logic, and one end-to-end test
+that the two fit together.
+
+**Keep the code small and named after the domain.** One job per function or class. Use the words of
+`CONTEXT.md` and add to it when a new concept appears. Prefer a new class to a flag: Stream wirings
+and output sinks are class hierarchies, not `ifTrue:` chains. Platform differences belong on Pharo's
+own `OSPlatform` classes as extension methods prefixed `subprocess`, and library file names in
+`SPLibrary`, where `FFILibrary` expects them.
+
+**Record decisions that are hard to reverse** as a short ADR in `docs/adr/`.
+
+## The test helper
+
+`sp_test_helper <mode> [argument]` is a child that does one predictable thing, so that no test
+depends on a shell or on programs that differ between systems.
+
+| Mode | Does |
+|---|---|
+| `exit N` | exits with code N |
+| `echo` | copies stdin to stdout until stdin ends |
+| `out N`, `err N`, `both N` | writes N bytes (`o` to stdout, `e` to stderr) |
+| `sleep MS` | sleeps |
+| `cwd` | prints its working directory |
+| `env NAME` | prints that environment variable, or `<unset>` |
+| `args ...` | prints each argument in brackets |
+| `sigpipe` | prints whether SIGPIPE is `ignored` or `default` (not on Windows) |
+
+Add a mode when a test needs a child behaviour that none of these gives.
+
+## Changing the C interface
+
+1. Write the failing C test.
+2. Declare the function in `subprocess_shim.h`, with a comment that says what each outcome means.
+3. Implement it in **both** backends. If one platform cannot do it, it still exists there and answers
+   `SP_ERROR`, like `sp_signal` on Windows.
+4. Bump `SP_ABI_VERSION` in the header and `SPLibrary class>>abiVersion` together whenever a
+   signature or a constant changes. The image refuses a library with another version instead of
+   crashing in it.
+5. Bind it in `SPLibrary`: one `sp_...` method holding the `ffiCall:`, and a shim message that turns
+   outcomes into objects and errors. Add the same message to `SPFakeShim`.
+
+Rules the backends follow:
+
+- **Never wait.** No blocking read, write or wait, on any path.
+- **Every error path releases what it acquired.** Spawning opens up to six descriptors before it can
+  fail.
+- **A child inherits only its own three Streams.**
+- **Never signal a pid that was reaped.**
+- **No threads.**
+
+## Releasing
+
+The Pharo code downloads the binary of the release named by `SPLibrary class>>releaseVersion`.
+
+1. Set `releaseVersion` to the new version, for example `'0.2.0'`.
+2. Commit, then tag `v0.2.0` and push the tag.
+3. CI builds and tests each platform and attaches the binaries to the release, named
+   `subprocess_shim-<family>-<processor>.<extension>` — for example `subprocess_shim-unix-x64.so`,
+   where the family is Pharo's `OSPlatform current family` in lower case.
+
+The tag and `releaseVersion` must agree, or loading the baseline looks for binaries that do not
+exist.
+
+## What has been run, and what has not
+
+| | State |
+|---|---|
+| macOS arm64 | C tests and Pharo tests pass |
+| Linux | never run; same source file as macOS except the SIGPIPE handling |
+| Windows | compiles with MinGW, never run |
+| CMake build, CI workflow | never run |
+| binary download on load | needs a first release |
+
+Expect the first CI run to find problems in the last four.
+
+## When something goes wrong
+
+- **A Pharo test run hangs.** A waiting Pharo Process that spins instead of sleeping, at a priority
+  above the test runner, hangs the whole VM. Run the script under a time limit
+  (`perl -e 'alarm 90; exec @ARGV' pharo ...`) and print each test's name before running it to find
+  which one.
+- **`External module not found`.** The library is not next to the image, or was built for another
+  processor than the VM (`file` on both tells).
+- **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SPLibrary` still matches
+  the header, and that `abiVersion` was bumped with it.
+- **A C test fails only sometimes.** Suspect the test's own waiting first: the fixtures give a child
+  that makes no progress five seconds (`MAX_IDLE_MS`).

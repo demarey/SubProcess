@@ -1,0 +1,71 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14,         system: macosx,  processor: arm64, library: libsubprocess_shim.dylib, extension: dylib }
+          - { os: macos-13,         system: macosx,  processor: x64,   library: libsubprocess_shim.dylib, extension: dylib }
+          - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libsubprocess_shim.so,    extension: so }
+          - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libsubprocess_shim.so,    extension: so }
+          - { os: windows-latest,   system: windows, processor: x64,   library: subprocess_shim.dll,      extension: dll }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the shim
+        run: |
+          cmake -S c -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+
+      - name: Collect the binaries
+        run: |
+          mkdir -p out
+          find build -name '${{ matrix.library }}' -exec cp {} out/ \;
+          find build \( -name sp_tests -o -name sp_tests.exe -o -name sp_test_helper -o -name sp_test_helper.exe \) -type f -exec cp {} out/ \;
+          ls -l out
+
+      - name: Test the shim
+        run: out/sp_tests "$PWD/out/$(cd out && ls sp_test_helper*)"
+
+      - name: Test from Pharo 14
+        run: |
+          mkdir pharo && cd pharo
+          curl -fsSL https://get.pharo.org/64/140+vm | bash
+          cp ../out/${{ matrix.library }} .
+          SP_REPOSITORY="$GITHUB_WORKSPACE" \
+          SP_TEST_HELPER="$GITHUB_WORKSPACE/out/$(cd ../out && ls sp_test_helper*)" \
+            ./pharo Pharo.image st ../scripts/run-pharo-tests.st
+
+      - name: Name the release binary
+        run: cp out/${{ matrix.library }} subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}
+          path: subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: subprocess_shim-*

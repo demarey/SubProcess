@@ -1,0 +1,98 @@
+# Subprocess
+
+Spawn operating-system child processes from [Pharo](https://pharo.org) 14 — wait for them, read their
+output, feed their input — on macOS, Linux and Windows, without ever freezing the image.
+
+It is made of a small C library (the *shim*, in `c/`) and a Pharo object API on top of it (in `src/`).
+
+- [User guide](docs/user-guide.md) — everything you can do with it
+- [How it works](docs/how-it-works.md) — the design, from the operating system up
+- [Developer guide](docs/developer-guide.md) — building, testing and changing it
+
+The vocabulary used in the code is defined in [CONTEXT.md](CONTEXT.md); the two decisions that shape the
+design are recorded in [docs/adr](docs/adr).
+
+## Using it
+
+```smalltalk
+"Run to the end and get everything back"
+result := ((SPCommand program: 'git') arguments: #('status' '--short')) run.
+result isSuccess.
+result stdoutString.
+
+"Signal an error on a non-zero exit, or when it takes too long"
+(SPCommand program: 'make') runChecked.
+(SPCommand program: 'make') runWithTimeout: 30 seconds.
+
+"Talk to a running child"
+child := (SPCommand program: 'sort') spawn.
+child stdin nextPutAllText: 'b
+a
+'; close.
+child stdout text upToEnd.   "'a
+b
+'"
+child waitForExit.           "exit code 0"
+
+"Or be called back"
+child := ((SPCommand program: 'ping') arguments: #('-c' '3' 'pharo.org')) spawn.
+child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
+child onExit: [ :status | Transcript show: status printString; cr ].
+```
+
+A `SPCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
+`withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:` (with `SPStreamWiring pipe`, `inherit` or
+`null`), `mergeStderr` and `showConsole` each answer a changed copy. `SPCommand shellCommand: 'ls | wc -l'`
+runs a command line through `/bin/sh` or `cmd.exe`; such a command is not portable.
+
+A `SPChildProcess` can be stopped with `terminate` (graceful on macOS and Linux, forced on Windows),
+`kill`, or `signal:` (not on Windows), and given up without stopping it with `release`.
+
+Things to know:
+
+- Waiting (`run`, `waitForExit`, `upToEnd`, `nextPutAll:` …) suspends only the Pharo process that waits.
+- Output is collected in the image as soon as the child writes it, without limit: a child that writes a
+  lot and is never read uses memory.
+- Children that are still running when the image is saved cannot be reached after it is restarted; using
+  them signals `SPInvalidHandle`.
+- On Windows a child ends with an exit code only, never with a signal, and `.bat` / `.cmd` files must be
+  run through `shellCommand:`.
+
+## Installing
+
+```smalltalk
+Metacello new
+	baseline: 'Subprocess';
+	repository: 'github://demarey/CSubProcess:main/src';
+	load.
+```
+
+Loading downloads the shim for your platform from the releases of this repository and puts it next to the
+image, unless a library is already there. To build it yourself instead, see below and copy
+`libsubprocess_shim.dylib`, `libsubprocess_shim.so` or `subprocess_shim.dll` next to the image.
+
+## Building and testing the shim
+
+With CMake, on any platform:
+
+```bash
+cmake -S c -B build && cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+Without CMake, on macOS and Linux:
+
+```bash
+make -C c test lib
+```
+
+The Pharo tests run with the library next to the image:
+
+```bash
+SP_TEST_HELPER=$PWD/build/sp_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
+```
+
+Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
