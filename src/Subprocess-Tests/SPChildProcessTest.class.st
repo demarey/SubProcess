@@ -647,3 +647,20 @@ SPChildProcessTest >> testStreamsThatAreNotPipedAreNeverUsed [
 	self assert: child exitStatus isSuccess.
 	self assert: shim lastChild isForgotten
 ]
+
+{ #category : 'tests - release' }
+SPChildProcessTest >> testAPollerNeverServicesChildrenOfAnEarlierImageSession [
+	"After the image was saved and restarted the Poller may tick before anybody told it: the identifiers it holds then belong to another operating-system process"
+
+	| child polls |
+	child := self spawn.
+	system poller tick.
+	polls := shim lastChild exitPollCount.
+	system poller pretendTheImageWasRestarted.
+	shim lastChild writeStdout: #[ 1 ].
+	self deny: system poller tick.
+	self assert: shim lastChild exitPollCount equals: polls.
+	self deny: shim lastChild hasStdoutClosed.
+	self deny: child isAttached.
+	self should: [ child waitForExit ] raise: SPInvalidHandle
+]

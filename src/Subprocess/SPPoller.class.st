@@ -13,7 +13,8 @@ Class {
 		'idleDelay',
 		'shortestDelay',
 		'longestDelay',
-		'wakeUp'
+		'wakeUp',
+		'session'
 	],
 	#category : 'Subprocess',
 	#package : 'Subprocess'
@@ -66,6 +67,7 @@ SPPoller >> initialize [
 	children := OrderedCollection new.
 	mutex := Mutex new.
 	wakeUp := Semaphore new.
+	session := self currentSession.
 	self setShortestDelay: self class shortestDelay longestDelay: self class longestDelay
 ]
 
@@ -122,6 +124,7 @@ SPPoller >> tick [
 	"Service every live Child Process once. Answer whether any of them made progress."
 
 	| serviced progressed |
+	self abandonChildrenOfAnEarlierSession.
 	serviced := mutex critical: [ children copy ].
 	progressed := false.
 	serviced do: [ :each |
@@ -150,4 +153,19 @@ SPPoller >> wake [
 	"There is something to do for a Child Process right now: do not sleep until the next tick is due. What a Child Process does by itself I only notice on a tick; what the image asks of it need not wait."
 
 	wakeUp signal
+]
+
+{ #category : 'private' }
+SPPoller >> abandonChildrenOfAnEarlierSession [
+	"My Pharo Process survives the image being saved and restarted, and may tick before anything else notices. The identifiers of my children then belong to another operating-system process: never hand them to the Shim."
+
+	session == self currentSession ifTrue: [ ^ self ].
+	session := self currentSession.
+	self abandonChildren
+]
+
+{ #category : 'private' }
+SPPoller >> currentSession [
+
+	^ Smalltalk session
 ]
