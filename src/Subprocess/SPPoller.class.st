@@ -16,8 +16,9 @@ Class {
 		'wakeUp',
 		'session'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Servicing',
+	#package : 'Subprocess',
+	#tag : 'Servicing'
 }
 
 { #category : 'accessing' }

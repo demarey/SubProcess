@@ -6,8 +6,9 @@ Waiting gives a monitor up one level only. A Pharo Process that waits after ente
 Class {
 	#name : 'SPMonitor',
 	#superclass : 'Monitor',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Servicing',
+	#package : 'Subprocess',
+	#tag : 'Servicing'
 }
 
 { #category : 'waiting' }

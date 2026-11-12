@@ -4,6 +4,7 @@ I am signalled when the Shim found on this machine is not the version this code 
 Class {
 	#name : 'SPLibraryVersionMismatch',
 	#superclass : 'SPError',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Errors',
+	#package : 'Subprocess',
+	#tag : 'Errors'
 }

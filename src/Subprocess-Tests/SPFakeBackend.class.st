@@ -10,8 +10,9 @@ Class {
 		'children',
 		'spawnFailure'
 	],
-	#category : 'Subprocess-Tests',
-	#package : 'Subprocess-Tests'
+	#category : 'Subprocess-Tests-Fakes',
+	#package : 'Subprocess-Tests',
+	#tag : 'Fakes'
 }
 
 { #category : 'process backend' }

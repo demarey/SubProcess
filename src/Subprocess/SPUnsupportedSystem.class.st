@@ -6,8 +6,9 @@ What is needed is known by each platform (see OSPlatform>>#subprocessMinimumSyst
 Class {
 	#name : 'SPUnsupportedSystem',
 	#superclass : 'SPError',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Errors',
+	#package : 'Subprocess',
+	#tag : 'Errors'
 }
 
 { #category : 'signalling' }

@@ -9,8 +9,9 @@ Class {
 		'decoder',
 		'decoded'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'instance creation' }

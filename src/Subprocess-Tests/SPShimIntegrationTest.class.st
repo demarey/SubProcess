@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'spawner'
 	],
-	#category : 'Subprocess-Tests',
-	#package : 'Subprocess-Tests'
+	#category : 'Subprocess-Tests-Tests',
+	#package : 'Subprocess-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'accessing' }

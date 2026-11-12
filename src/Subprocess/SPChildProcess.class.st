@@ -29,8 +29,9 @@ Class {
 		'finished',
 		'failure'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'servicing' }

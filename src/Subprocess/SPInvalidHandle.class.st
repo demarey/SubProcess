@@ -4,6 +4,7 @@ I am signalled when something is asked of a Child Process that the image is no l
 Class {
 	#name : 'SPInvalidHandle',
 	#superclass : 'SPError',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Errors',
+	#package : 'Subprocess',
+	#tag : 'Errors'
 }

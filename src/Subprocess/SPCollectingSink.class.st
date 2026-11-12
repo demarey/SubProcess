@@ -7,8 +7,9 @@ Class {
 	#instVars : [
 		'collected'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'accepting' }

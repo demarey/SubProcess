@@ -10,8 +10,9 @@ Class {
 		'environment',
 		'workingDirectory'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Backend',
+	#package : 'Subprocess',
+	#tag : 'Backend'
 }
 
 { #category : 'instance creation' }

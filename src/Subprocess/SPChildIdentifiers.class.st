@@ -12,8 +12,9 @@ Class {
 		'stdout',
 		'stderr'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'instance creation' }

@@ -20,8 +20,9 @@ Class {
 		'breakage',
 		'monitor'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'servicing' }

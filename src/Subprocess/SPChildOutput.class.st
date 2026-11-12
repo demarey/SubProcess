@@ -17,8 +17,9 @@ Class {
 		'monitor',
 		'text'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'accessing' }

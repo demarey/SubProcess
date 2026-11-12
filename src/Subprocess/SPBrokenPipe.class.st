@@ -4,6 +4,7 @@ I am signalled when writing to the stdin of a Child Process that no longer reads
 Class {
 	#name : 'SPBrokenPipe',
 	#superclass : 'SPError',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Errors',
+	#package : 'Subprocess',
+	#tag : 'Errors'
 }

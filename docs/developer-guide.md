@@ -23,6 +23,22 @@ scripts/run-pharo-tests.st    runs the Pharo tests from the command line
 docs/adr/                     decisions that are hard to reverse
 ```
 
+## How the classes are grouped
+
+Each package groups its classes in tags:
+
+| Package | Tag | What is in it |
+|---|---|---|
+| `Subprocess` | Commands | what you describe and what you get back: `SPCommand`, the Stream Wirings, `SPResult`, `SPExitStatus` |
+| | Children | a running child and its Streams: `SPChildProcess`, `SPChildInput`, `SPChildOutput`, text reading, sinks, the callback queue |
+| | Servicing | what keeps children up to date: `SPSpawner`, `SPPoller`, `SPMonitor` |
+| | Backend | the binding to the C library: `SubProcessLibrary`, its spawn arguments, its installer, system versions |
+| | Errors | `SPError` and its subclasses |
+| `Subprocess-Tests` | Tests | the test classes |
+| | Fakes | what tests use in place of the real thing: `SPFakeBackend`, `SPFakeChild`, `SPFakeStream`, `SPFakePlatform`, `SPSteppedPoller` |
+
+The extensions of the platform classes (`OSPlatform` and its subclasses) have no tag.
+
 ## Building the shim
 
 On macOS and Linux, with only a C compiler:

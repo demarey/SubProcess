@@ -4,8 +4,9 @@ I test that a system the Shim does not support is reported as such, with what is
 Class {
 	#name : 'SPUnsupportedSystemTest',
 	#superclass : 'TestCase',
-	#category : 'Subprocess-Tests',
-	#package : 'Subprocess-Tests'
+	#category : 'Subprocess-Tests-Tests',
+	#package : 'Subprocess-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'running' }

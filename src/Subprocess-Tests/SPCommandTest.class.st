@@ -1,8 +1,9 @@
 Class {
 	#name : 'SPCommandTest',
 	#superclass : 'TestCase',
-	#category : 'Subprocess-Tests',
-	#package : 'Subprocess-Tests'
+	#category : 'Subprocess-Tests-Tests',
+	#package : 'Subprocess-Tests',
+	#tag : 'Tests'
 }
 
 { #category : 'tests' }

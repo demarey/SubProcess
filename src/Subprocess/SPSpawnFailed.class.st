@@ -4,6 +4,7 @@ I am signalled when a Command could not be spawned at all: its program was not f
 Class {
 	#name : 'SPSpawnFailed',
 	#superclass : 'SPError',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Errors',
+	#package : 'Subprocess',
+	#tag : 'Errors'
 }

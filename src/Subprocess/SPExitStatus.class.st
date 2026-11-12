@@ -10,8 +10,9 @@ Class {
 		'exitCode',
 		'terminationSignal'
 	],
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Commands',
+	#package : 'Subprocess',
+	#tag : 'Commands'
 }
 
 { #category : 'instance creation' }

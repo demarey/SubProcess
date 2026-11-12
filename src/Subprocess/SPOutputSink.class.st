@@ -4,8 +4,9 @@ I am where the bytes of an output Stream of a Child Process go once the Poller h
 Class {
 	#name : 'SPOutputSink',
 	#superclass : 'Object',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
 }
 
 { #category : 'testing' }

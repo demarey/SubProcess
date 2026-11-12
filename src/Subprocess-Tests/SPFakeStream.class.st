@@ -8,8 +8,9 @@ Class {
 		'child',
 		'number'
 	],
-	#category : 'Subprocess-Tests',
-	#package : 'Subprocess-Tests'
+	#category : 'Subprocess-Tests-Fakes',
+	#package : 'Subprocess-Tests',
+	#tag : 'Fakes'
 }
 
 { #category : 'instance creation' }

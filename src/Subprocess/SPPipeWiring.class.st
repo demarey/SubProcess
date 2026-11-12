@@ -4,8 +4,9 @@ I am the Stream Wiring where the Stream is connected to the image, which reads o
 Class {
 	#name : 'SPPipeWiring',
 	#superclass : 'SPStreamWiring',
-	#category : 'Subprocess',
-	#package : 'Subprocess'
+	#category : 'Subprocess-Commands',
+	#package : 'Subprocess',
+	#tag : 'Commands'
 }
 
 { #category : 'testing' }
