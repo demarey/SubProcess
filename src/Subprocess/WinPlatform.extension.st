@@ -2,8 +2,9 @@ Extension { #name : 'WinPlatform' }
 
 { #category : '*Subprocess' }
 WinPlatform >> subprocessShellArgumentsFor: aString [
+	"The console of the shell is switched to UTF-8 first, so that the tools that write in the code page of their console write UTF-8. With & the exit code is the one of aString."
 
-	^ { '/c'. aString }
+	^ { '/c'. 'chcp 65001>nul & ' , aString }
 ]
 
 { #category : '*Subprocess' }

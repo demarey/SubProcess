@@ -91,7 +91,7 @@ SPCommandTest >> testShellCommandRunsThroughThePlatformShell [
 	unix := SPCommand shellCommand: 'ls | wc -l' platform: UnixPlatform new.
 	self assert: unix argumentVector equals: #( '/bin/sh' '-c' 'ls | wc -l' ).
 	windows := SPCommand shellCommand: 'dir | more' platform: WinPlatform new.
-	self assert: windows argumentVector equals: #( 'cmd.exe' '/c' 'dir | more' )
+	self assert: windows argumentVector equals: #( 'cmd.exe' '/c' 'chcp 65001>nul & dir | more' )
 ]
 
 { #category : 'tests' }

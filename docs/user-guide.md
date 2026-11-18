@@ -107,6 +107,10 @@ This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /c` on Windows. The two s
 syntax, so a shell command is not portable. Never build one from text you do not control: use
 `arguments:` instead, which involves no shell.
 
+On Windows the shell first runs `chcp 65001`, so that `dir` and the other tools that follow the code
+page of their console write UTF-8. With `showConsole` the child may share the console of the VM, whose
+code page then changes too.
+
 ## Talking to a running child
 
 `spawn` answers at once, while the child runs:
@@ -226,7 +230,7 @@ system (`cp1252` in Western Europe and the US), if Pharo has an encoder for it.
 |---|---|
 | ASCII or UTF-8 | correct |
 | the ANSI code page | correct |
-| the console code page (`cp850`, `cp437`), as many system tools do | accented letters are wrong |
+| the console code page (`cp850`, `cp437`), as many system tools do | correct through `shellCommand:`, which switches the console to UTF-8; started directly, accented letters are wrong |
 | UTF-16 | wrong: decode the bytes yourself |
 
 `nextPutAllText:` always writes UTF-8.
@@ -286,7 +290,7 @@ started running.
 | `terminate` | polite (SIGTERM) | same as `kill` |
 | `signal:` | works | signals an error |
 | Exit Status | exit code, or terminating signal | exit code only; 1 when stopped by `terminate` or `kill` |
-| `shellCommand:` | `/bin/sh -c` | `cmd.exe /c` |
+| `shellCommand:` | `/bin/sh -c` | `cmd.exe /c`, with the console in UTF-8 |
 | batch files | — | `.bat` / `.cmd` need `shellCommand:` |
 | program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
 | text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |
