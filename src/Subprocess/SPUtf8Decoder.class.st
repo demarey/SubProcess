@@ -1,11 +1,15 @@
 "
-I decode UTF-8 bytes that arrive in pieces: a character cut in two by a read is kept until its remaining bytes arrive. Bytes that are not valid UTF-8 become the Unicode replacement character instead of an error.
+I decode the output of a Child Process, which arrives in pieces. I read UTF-8: a character cut in two by a read is kept until its remaining bytes arrive.
+
+A byte that is not valid UTF-8 was written in something else. I read it in my fallback, the code page of the system on Windows (see OSPlatform>>#subprocessFallbackEncoder), where many tools do not write UTF-8. Without a fallback, or if the fallback does not define it, it becomes the Unicode replacement character. I never signal an error.
 "
 Class {
 	#name : 'SPUtf8Decoder',
 	#superclass : 'Object',
 	#instVars : [
-		'incomplete'
+		'incomplete',
+		'utf8',
+		'fallback'
 	],
 	#category : 'Subprocess-Children',
 	#package : 'Subprocess',
@@ -15,71 +19,80 @@ Class {
 { #category : 'decoding' }
 SPUtf8Decoder class >> decodeAll: bytes [
 
-	^ self new decodeLeniently: bytes
+	| decoder |
+	decoder := self new.
+	^ (decoder decode: bytes) , decoder finish
 ]
 
-{ #category : 'private' }
-SPUtf8Decoder >> completePrefixSizeOf: bytes [
-	"How many leading bytes hold only whole characters: a character is at most 4 bytes, so only the last 3 can start one that is cut"
+{ #category : 'instance creation' }
+SPUtf8Decoder class >> fallback: aZnCharacterEncoderOrNil [
 
-	bytes size to: (bytes size - 2 max: 1) by: -1 do: [ :index |
-		| expected |
-		expected := self sequenceSizeStartedBy: (bytes at: index).
-		expected > 1 ifTrue: [
-			^ bytes size - index + 1 < expected
-				  ifTrue: [ index - 1 ]
-				  ifFalse: [ bytes size ] ] ].
-	^ bytes size
+	^ self new setFallback: aZnCharacterEncoderOrNil
 ]
 
 { #category : 'decoding' }
 SPUtf8Decoder >> decode: bytes [
 	"Answer the text of the characters that are complete so far"
 
-	| all complete |
-	all := incomplete , bytes.
-	complete := self completePrefixSizeOf: all.
-	incomplete := all allButFirst: complete.
-	^ self decodeLeniently: (all first: complete)
+	^ self decode: bytes keepingACutCharacter: true
 ]
 
 { #category : 'private' }
-SPUtf8Decoder >> decodeLeniently: bytes [
+SPUtf8Decoder >> decode: bytes keepingACutCharacter: aBoolean [
 
-	^ [ ZnUTF8Encoder new decodeBytes: bytes ]
-		  on: ZnInvalidUTF8
-		  do: [ :invalid | invalid resume: self replacementCodePoint ]
+	| all stream |
+	all := incomplete , bytes.
+	incomplete := #[  ].
+	stream := all readStream.
+	^ String streamContents: [ :text |
+		  [ stream atEnd ] whileFalse: [
+			  | start |
+			  start := stream position.
+			  [ text nextPut: (utf8 nextFromStream: stream) ]
+				  on: ZnCharacterEncodingError
+				  do: [ :error |
+					  (aBoolean and: [ error isKindOf: ZnIncomplete ])
+						  ifTrue: [
+							  incomplete := all allButFirst: start.
+							  stream setToEnd ]
+						  ifFalse: [
+							  stream position: start + 1.
+							  text nextPut: (self characterForInvalidByte: (all at: start + 1)) ] ] ] ]
+]
+
+{ #category : 'private' }
+SPUtf8Decoder >> characterForInvalidByte: aByte [
+
+	fallback ifNil: [ ^ self replacementCharacter ].
+	^ [ (fallback decodeBytes: (ByteArray with: aByte)) first ]
+		  on: ZnCharacterEncodingError
+		  do: [ :error | self replacementCharacter ]
 ]
 
 { #category : 'decoding' }
 SPUtf8Decoder >> finish [
 	"No more bytes will come: answer what the kept ones decode to"
 
-	| rest |
-	rest := self decodeLeniently: incomplete.
-	incomplete := #[  ].
-	^ rest
+	^ self decode: #[  ] keepingACutCharacter: false
 ]
 
 { #category : 'initialization' }
 SPUtf8Decoder >> initialize [
 
 	super initialize.
-	incomplete := #[  ]
+	incomplete := #[  ].
+	utf8 := ZnUTF8Encoder new.
+	fallback := OSPlatform current subprocessFallbackEncoder
 ]
 
 { #category : 'private' }
-SPUtf8Decoder >> replacementCodePoint [
+SPUtf8Decoder >> replacementCharacter [
 
-	^ 16rFFFD
+	^ Character value: 16rFFFD
 ]
 
-{ #category : 'private' }
-SPUtf8Decoder >> sequenceSizeStartedBy: aByte [
-	"1 for a byte that does not start a multi-byte character"
+{ #category : 'initialization' }
+SPUtf8Decoder >> setFallback: aZnCharacterEncoderOrNil [
 
-	aByte >= 16rF0 ifTrue: [ ^ 4 ].
-	aByte >= 16rE0 ifTrue: [ ^ 3 ].
-	aByte >= 16rC0 ifTrue: [ ^ 2 ].
-	^ 1
+	fallback := aZnCharacterEncoderOrNil
 ]

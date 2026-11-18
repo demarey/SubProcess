@@ -44,7 +44,7 @@ result := ((SPCommand program: 'git') arguments: #( 'status' '--short' )) run.
 
 result isSuccess.          "true if the exit code is 0"
 result exitStatus.         "exit code 0"
-result stdoutString.       "what it wrote to stdout, decoded as UTF-8"
+result stdoutString.       "what it wrote to stdout, as text"
 result stderrString.
 result stdout.             "the same as a ByteArray"
 ```
@@ -135,10 +135,10 @@ child waitForExit.           "exit code 0"
 | `nextAvailable` | the bytes collected since the last read, possibly none | never |
 | `atEnd` | whether nothing is left and nothing more will come | never |
 
-`child stdout text` reads the same Stream as UTF-8 text, with `upToEnd`, `nextAvailable` and
+`child stdout text` reads the same Stream as text (see [Text and encodings](#text-and-encodings)), with `upToEnd`, `nextAvailable` and
 `nextLine`. `nextLine` waits for a complete line and answers it without its line end, or `nil` at the
-end. A character cut in two by a read is decoded once its second half arrives. Bytes that are not
-valid UTF-8 become `�` instead of an error.
+end. A character cut in two by a read is decoded once its second half arrives. Bytes that cannot be
+decoded never signal an error.
 
 ```smalltalk
 child := ((SPCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' )) spawn.
@@ -215,6 +215,38 @@ All are subclasses of `SPError`.
 | `SPLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
 | `SPUnsupportedSystem` | the C library cannot be loaded and the operating system is older than it needs, or of another kind |
 
+## Text and encodings
+
+A child chooses the encoding of what it writes, and nothing announces it. `stdoutString`,
+`stderrString` and `child stdout text` read UTF-8. A byte that is not valid UTF-8 becomes `�` on macOS
+and Linux. On Windows, where many tools do not write UTF-8, it is read in the ANSI code page of the
+system (`cp1252` in Western Europe and the US), if Pharo has an encoder for it.
+
+| A Windows program writes | The text you get |
+|---|---|
+| ASCII or UTF-8 | correct |
+| the ANSI code page | correct |
+| the console code page (`cp850`, `cp437`), as many system tools do | accented letters are wrong |
+| UTF-16 | wrong: decode the bytes yourself |
+
+`nextPutAllText:` always writes UTF-8.
+
+When you know the encoding, work on the bytes with Pharo's own conversions:
+
+```smalltalk
+result stdout decodeWith: 'cp850'.
+child stdout upToEnd decodeWith: 'utf16le'.
+child stdin nextPutAll: ('café' encodeWith: 'cp1252').
+```
+
+- `decodeWith:` signals `ZnCharacterEncodingError` on a byte the encoding does not define. With
+  `'cp1252' asZnCharacterEncoder beLenient` as argument, such a byte is kept as the character of the
+  same number.
+- `encodeWith:` signals the same error for a character the encoding cannot express, before anything
+  is written.
+- Pharo treats an encoding name it does not know as UTF-8, without an error: check the spelling.
+- `nextAvailable` can cut a character of a multi-byte encoding in two. Single-byte encodings are safe.
+
 ## Things that surprise people
 
 **Waiting in the UI process freezes the UI.** Waiting suspends the Pharo Process that waits. Evaluate
@@ -258,6 +290,7 @@ started running.
 | batch files | — | `.bat` / `.cmd` need `shellCommand:` |
 | program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
 | text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |
+| text that is not UTF-8 | becomes `�` | read in the ANSI code page of the system |
 | console window | — | hidden unless `showConsole` |
 
 Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.

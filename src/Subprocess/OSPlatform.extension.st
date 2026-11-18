@@ -27,3 +27,10 @@ OSPlatform >> subprocessSystemVersion [
 
 	^ nil
 ]
+
+{ #category : '*Subprocess' }
+OSPlatform >> subprocessFallbackEncoder [
+	"How to read a byte of output that is not valid UTF-8; nil if nothing better than a replacement character is known"
+
+	^ nil
+]
