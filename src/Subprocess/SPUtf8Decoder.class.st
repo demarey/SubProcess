@@ -38,29 +38,6 @@ SPUtf8Decoder >> decode: bytes [
 ]
 
 { #category : 'private' }
-SPUtf8Decoder >> decode: bytes keepingACutCharacter: aBoolean [
-
-	| all stream |
-	all := incomplete , bytes.
-	incomplete := #[  ].
-	stream := all readStream.
-	^ String streamContents: [ :text |
-		  [ stream atEnd ] whileFalse: [
-			  | start |
-			  start := stream position.
-			  [ text nextPut: (utf8 nextFromStream: stream) ]
-				  on: ZnCharacterEncodingError
-				  do: [ :error |
-					  (aBoolean and: [ error isKindOf: ZnIncomplete ])
-						  ifTrue: [
-							  incomplete := all allButFirst: start.
-							  stream setToEnd ]
-						  ifFalse: [
-							  stream position: start + 1.
-							  text nextPut: (self characterForInvalidByte: (all at: start + 1)) ] ] ] ]
-]
-
-{ #category : 'private' }
 SPUtf8Decoder >> characterForInvalidByte: aByte [
 
 	fallback ifNil: [ ^ self replacementCharacter ].
@@ -95,4 +72,37 @@ SPUtf8Decoder >> replacementCharacter [
 SPUtf8Decoder >> setFallback: aZnCharacterEncoderOrNil [
 
 	fallback := aZnCharacterEncoderOrNil
+]
+
+{ #category : 'private' }
+SPUtf8Decoder >> decode: bytes keepingACutCharacter: aBoolean [
+	"Nearly all output is valid UTF-8, which is much faster to decode as a whole. Only what is not needs to be looked at character by character."
+
+	| all |
+	all := incomplete , bytes.
+	incomplete := #[  ].
+	^ [ utf8 decodeBytes: all ]
+		  on: ZnCharacterEncodingError
+		  do: [ :error | self decodeByCharacter: all keepingACutCharacter: aBoolean ]
+]
+
+{ #category : 'private' }
+SPUtf8Decoder >> decodeByCharacter: all keepingACutCharacter: aBoolean [
+
+	| stream |
+	stream := all readStream.
+	^ String streamContents: [ :text |
+		  [ stream atEnd ] whileFalse: [
+			  | start |
+			  start := stream position.
+			  [ text nextPut: (utf8 nextFromStream: stream) ]
+				  on: ZnCharacterEncodingError
+				  do: [ :error |
+					  (aBoolean and: [ error isKindOf: ZnIncomplete ])
+						  ifTrue: [
+							  incomplete := all allButFirst: start.
+							  stream setToEnd ]
+						  ifFalse: [
+							  stream position: start + 1.
+							  text nextPut: (self characterForInvalidByte: (all at: start + 1)) ] ] ] ]
 ]
