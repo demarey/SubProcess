@@ -16,9 +16,9 @@ So the Shim never waits. Every function returns at once and says one of four thi
 | Outcome | Value | Meaning |
 |---|---|---|
 | a count | `> 0` | that many bytes were read or accepted |
-| `SP_WOULD_BLOCK` | `-1` | nothing can be done right now, ask again later |
-| `SP_EOF` | `-2` | the Stream has ended |
-| `SP_ERROR` | `-3` | it failed; the operating-system error code is kept separately |
+| `SPX_WOULD_BLOCK` | `-1` | nothing can be done right now, ask again later |
+| `SPX_EOF` | `-2` | the Stream has ended |
+| `SPX_ERROR` | `-3` | it failed; the operating-system error code is kept separately |
 
 "Ask again later" is the job of the **Poller**, a Pharo Process that comes back regularly. Waiting is
 then done in Pharo, with ordinary monitors, and suspends only the Pharo Process that waits.
@@ -47,17 +47,17 @@ The whole interface is [subprocess_shim.h](../c/include/subprocess_shim.h): thir
 
 | Function | Purpose |
 |---|---|
-| `sp_spawn` | start a Child Process; answer its process identifier and its stream identifiers |
-| `sp_read` | read from a stdout or stderr stream |
-| `sp_write` | write to a stdin stream |
-| `sp_write_state_size` | how much memory a stdin stream needs between two writes |
-| `sp_close` | close a stream |
-| `sp_poll_exit` | has the process ended, and how |
-| `sp_terminate`, `sp_kill`, `sp_signal` | stop it |
-| `sp_pid` | its operating-system identifier |
-| `sp_release` | give up the process identifier, without stopping the child |
-| `sp_error_message` | the text of an operating-system error code |
-| `sp_abi_version` | the version of this interface |
+| `spx_spawn` | start a Child Process; answer its process identifier and its stream identifiers |
+| `spx_read` | read from a stdout or stderr stream |
+| `spx_write` | write to a stdin stream |
+| `spx_write_state_size` | how much memory a stdin stream needs between two writes |
+| `spx_close` | close a stream |
+| `spx_poll_exit` | has the process ended, and how |
+| `spx_terminate`, `spx_kill`, `spx_signal` | stop it |
+| `spx_pid` | its operating-system identifier |
+| `spx_release` | give up the process identifier, without stopping the child |
+| `spx_error_message` | the text of an operating-system error code |
+| `spx_abi_version` | the version of this interface |
 
 Signatures are identical on all platforms. Strings are UTF-8 everywhere; the Windows backend converts
 to UTF-16. The Shim only moves bytes: text decoding, merging environment variables and timeouts are
@@ -66,8 +66,8 @@ done in Pharo.
 ### The shim is stateless
 
 The Shim keeps nothing between two calls: no table of children, no cached status, no last error.
-`sp_spawn` answers plain 64-bit numbers (`sp_id`) — one for the process, one for each Stream piped to
-the image, `SP_NO_STREAM` for the others — and every later call takes the numbers it needs and writes
+`spx_spawn` answers plain 64-bit numbers (`spx_id`) — one for the process, one for each Stream piped to
+the image, `SPX_NO_STREAM` for the others — and every later call takes the numbers it needs and writes
 its own error code into an `os_error` argument. On macOS and Linux the numbers are the pid and the
 file descriptors; on Windows they are handles.
 
@@ -76,7 +76,7 @@ identifier, `SPXChildInput` and `SPXChildOutput` each hold the identifier of the
 image also carries three rules that nothing in C enforces any more
 (see [ADR 0003](adr/0003-stateless-shim.md)):
 
-- **An exit is reported once.** After `sp_poll_exit` said the process has ended, it must not be polled
+- **An exit is reported once.** After `spx_poll_exit` said the process has ended, it must not be polled
   or signalled again: the operating system may give its pid to an unrelated process.
 - **A stream is closed once**, and its number not used afterwards.
 - **A released process must still be polled** until it has ended, or it stays a zombie.
@@ -88,7 +88,7 @@ unit tests signals an error when any of the three is broken, so every unit test 
 
 ## Spawning on macOS and Linux
 
-[sp_posix.c](../c/src/sp_posix.c) uses `posix_spawnp`, not `fork` + `exec`: forking a process the size
+[spx_posix.c](../c/src/spx_posix.c) uses `posix_spawnp`, not `fork` + `exec`: forking a process the size
 of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as an error code.
 
 1. **Open the Streams.** For each Stream wired as a pipe, a pipe is created. Both ends are marked
@@ -107,7 +107,7 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
 
 ### Exit and zombies
 
-`sp_poll_exit` calls `waitpid(pid, WNOHANG)` on that one pid — never on `-1`, which would steal the
+`spx_poll_exit` calls `waitpid(pid, WNOHANG)` on that one pid — never on `-1`, which would steal the
 exit status of processes spawned by other code in the VM. That call *reaps* the process: its status
 is delivered exactly once and its pid is free for reuse. The Shim does not remember that it happened;
 `SPXChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
@@ -119,13 +119,13 @@ spawn or release, dropping the ones that have ended.
 ### Broken pipes
 
 Writing to a pipe whose reader is gone raises SIGPIPE, which would kill the VM. On macOS the stdin
-pipe is marked `F_SETNOSIGPIPE`. Linux has no such flag for pipes, so `sp_write` blocks SIGPIPE for
+pipe is marked `F_SETNOSIGPIPE`. Linux has no such flag for pipes, so `spx_write` blocks SIGPIPE for
 the calling thread, writes, and discards the pending signal if the write failed with `EPIPE`. Either
-way the caller just gets `SP_ERROR`.
+way the caller just gets `SPX_ERROR`.
 
 ## Spawning on Windows
 
-[sp_win32.c](../c/src/sp_win32.c) uses `CreateProcessW`. Windows differs in four ways that shape the
+[spx_win32.c](../c/src/spx_win32.c) uses `CreateProcessW`. Windows differs in four ways that shape the
 code.
 
 - **No argument array.** A process receives one command-line string. The Shim builds it from the
@@ -138,19 +138,19 @@ code.
   passes an explicit list (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) holding only the three Stream handles.
 - **No non-blocking pipes.**
   - *Output:* `PeekNamedPipe` says how many bytes are waiting, and exactly that many are read.
-  - *Input:* stdin is a named pipe opened for overlapped I/O. `sp_write` copies the bytes and starts
+  - *Input:* stdin is a named pipe opened for overlapped I/O. `spx_write` copies the bytes and starts
     one overlapped write. The bytes count as accepted immediately; until that write completes,
-    further writes answer `SP_WOULD_BLOCK`, and so does `sp_close` — closing earlier would cancel the
+    further writes answer `SPX_WOULD_BLOCK`, and so does `spx_close` — closing earlier would cancel the
     write and lose data — unless it is told to force.
 
     A write in flight needs memory that outlives the call and never moves: the operating system
     writes its progress there. This is the one piece of state a stateless shim cannot avoid, so the
-    caller provides it: `sp_write_state_size()` bytes per stdin stream (about 64 KiB on Windows, 0
+    caller provides it: `spx_write_state_size()` bytes per stdin stream (about 64 KiB on Windows, 0
     elsewhere), allocated by `SubProcessLibrary` outside the Pharo heap and freed when stdin is closed.
 
-Windows has no signals: `sp_terminate` and `sp_kill` both call `TerminateProcess`, `sp_signal` fails,
+Windows has no signals: `spx_terminate` and `spx_kill` both call `TerminateProcess`, `spx_signal` fails,
 and an Exit Status never has a terminating signal. A child is created without a console window unless
-`SP_SHOW_CONSOLE` is given. The environment block is sorted, as Windows expects.
+`SPX_SHOW_CONSOLE` is given. The environment block is sorted, as Windows expects.
 
 ## The Pharo side
 
@@ -281,7 +281,7 @@ spawner, and has `SubProcessLibrary` forget the released children it was still p
 
 | Memory | Owner | Lifetime |
 |---|---|---|
-| program, argument and environment strings | `SPXSpawnArguments`, C heap | freed right after `sp_spawn` returns |
+| program, argument and environment strings | `SPXSpawnArguments`, C heap | freed right after `spx_spawn` returns |
 | read buffer (64 KiB) | `SubProcessLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
 | write state (Windows only) | `SubProcessLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |

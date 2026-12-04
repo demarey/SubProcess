@@ -1,23 +1,23 @@
-#include "sp_test.h"
+#include "spx_test.h"
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include "subprocess_shim.h"
 
-int sp_test_failed;
+int spx_test_failed;
 static int tests_run, tests_failed;
 static const char *helper;
 
-void sp_run_test(const char *name, void (*test)(void)) {
-    sp_test_failed = 0;
+void spx_run_test(const char *name, void (*test)(void)) {
+    spx_test_failed = 0;
     test();
     tests_run++;
-    tests_failed += sp_test_failed;
-    printf("%s %s\n", sp_test_failed ? "FAIL" : "ok  ", name);
+    tests_failed += spx_test_failed;
+    printf("%s %s\n", spx_test_failed ? "FAIL" : "ok  ", name);
 }
 
-int sp_test_summary(void) {
+int spx_test_summary(void) {
     printf("%d tests, %d failed\n", tests_run, tests_failed);
     return tests_failed ? 1 : 0;
 }
@@ -54,36 +54,36 @@ typedef struct {
 
 /* A Child Process as the caller of the shim holds it: the shim itself keeps nothing between calls. */
 typedef struct {
-    sp_id process;
-    sp_id streams[3];
-    void *write_state; /* the memory sp_write needs for stdin, owned by the caller */
-    int os_error;      /* of the last call that answered SP_ERROR */
+    spx_id process;
+    spx_id streams[3];
+    void *write_state; /* the memory spx_write needs for stdin, owned by the caller */
+    int os_error;      /* of the last call that answered SPX_ERROR */
 } test_child;
 
 static test_child *spawn_with(spawn_options options) {
     const char *program = options.program ? options.program : helper;
     const char *argv[] = {program, options.args[0], options.args[1], options.args[2], options.args[3], NULL};
     test_child *child = calloc(1, sizeof *child);
-    if (sp_spawn(program, argv, options.envp, options.cwd, options.wirings[SP_STDIN], options.wirings[SP_STDOUT],
-                 options.wirings[SP_STDERR], options.flags, &child->process, child->streams, &child->os_error) != SP_OK) {
+    if (spx_spawn(program, argv, options.envp, options.cwd, options.wirings[SPX_STDIN], options.wirings[SPX_STDOUT],
+                 options.wirings[SPX_STDERR], options.flags, &child->process, child->streams, &child->os_error) != SPX_OK) {
         free(child);
         return NULL;
     }
-    child->write_state = calloc(1, (size_t)sp_write_state_size() + 1);
+    child->write_state = calloc(1, (size_t)spx_write_state_size() + 1);
     return child;
 }
 
 static int close_stdin(test_child *child) {
-    int outcome = sp_close(child->streams[SP_STDIN], child->write_state, 0, &child->os_error);
-    if (outcome == SP_OK) child->streams[SP_STDIN] = SP_NO_STREAM;
+    int outcome = spx_close(child->streams[SPX_STDIN], child->write_state, 0, &child->os_error);
+    if (outcome == SPX_OK) child->streams[SPX_STDIN] = SPX_NO_STREAM;
     return outcome;
 }
 
 /* Gives the child up: closes what is still open and forgets it. */
 static void release(test_child *child) {
-    for (int stream = SP_STDIN; stream <= SP_STDERR; stream++)
-        if (child->streams[stream] != SP_NO_STREAM) sp_close(child->streams[stream], child->write_state, 1, &child->os_error);
-    sp_release(child->process);
+    for (int stream = SPX_STDIN; stream <= SPX_STDERR; stream++)
+        if (child->streams[stream] != SPX_NO_STREAM) spx_close(child->streams[stream], child->write_state, 1, &child->os_error);
+    spx_release(child->process);
     free(child->write_state);
     free(child);
 }
@@ -104,7 +104,7 @@ static void set_own_env(const char *name, const char *value) {
 static int wait_for_exit(test_child *child, int *exit_code, int *term_signal) {
     for (int idle_ms = 0; idle_ms < MAX_IDLE_MS; idle_ms++) {
         int exited = 0;
-        if (sp_poll_exit(child->process, &exited, exit_code, term_signal, &child->os_error) != SP_OK) return 0;
+        if (spx_poll_exit(child->process, &exited, exit_code, term_signal, &child->os_error) != SPX_OK) return 0;
         if (exited) return 1;
         sleep_ms(1);
     }
@@ -125,9 +125,9 @@ static void child_exit_code_is_reported(void) {
 
 static void spawning_a_missing_program_fails_with_the_os_error(void) {
     const char *argv[] = {"/no/such/program", NULL};
-    sp_id process = 0, streams[3];
+    spx_id process = 0, streams[3];
     int os_error = 0;
-    ASSERT_INT(SP_ERROR, sp_spawn(argv[0], argv, NULL, NULL, SP_PIPE, SP_PIPE, SP_PIPE, 0, &process, streams, &os_error));
+    ASSERT_INT(SPX_ERROR, spx_spawn(argv[0], argv, NULL, NULL, SPX_PIPE, SPX_PIPE, SPX_PIPE, 0, &process, streams, &os_error));
     ASSERT_INT(ENOENT, os_error);
 }
 
@@ -135,7 +135,7 @@ static void running_child_is_not_reported_as_exited(void) {
     test_child *child = spawn_helper("sleep", "200");
     ASSERT(child != NULL);
     int exited = 1, exit_code = -1, term_signal = -1;
-    ASSERT_INT(SP_OK, sp_poll_exit(child->process, &exited, &exit_code, &term_signal, &child->os_error));
+    ASSERT_INT(SPX_OK, spx_poll_exit(child->process, &exited, &exit_code, &term_signal, &child->os_error));
     ASSERT(!exited);
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
     release(child);
@@ -145,9 +145,9 @@ static void running_child_is_not_reported_as_exited(void) {
 static long read_until_end(test_child *child, int stream, char *into, long capacity) {
     long total = 0;
     for (int idle_ms = 0; idle_ms < MAX_IDLE_MS;) {
-        int n = sp_read(child->streams[stream], into + total, (int)(capacity - total), &child->os_error);
-        if (n == SP_EOF) return total;
-        if (n == SP_WOULD_BLOCK) { sleep_ms(1); idle_ms++; continue; }
+        int n = spx_read(child->streams[stream], into + total, (int)(capacity - total), &child->os_error);
+        if (n == SPX_EOF) return total;
+        if (n == SPX_WOULD_BLOCK) { sleep_ms(1); idle_ms++; continue; }
         if (n <= 0) return -1;
         total += n;
     }
@@ -158,7 +158,7 @@ static void stdout_of_child_can_be_read_until_its_end(void) {
     test_child *child = spawn_helper("out", "5");
     ASSERT(child != NULL);
     char bytes[16] = {0};
-    ASSERT_INT(5, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
+    ASSERT_INT(5, read_until_end(child, SPX_STDOUT, bytes, sizeof bytes));
     ASSERT(!strcmp("ooooo", bytes));
     release(child);
 }
@@ -167,7 +167,7 @@ static void reading_a_silent_running_child_would_block(void) {
     test_child *child = spawn_helper("sleep", "200");
     ASSERT(child != NULL);
     char byte;
-    ASSERT_INT(SP_WOULD_BLOCK, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
+    ASSERT_INT(SPX_WOULD_BLOCK, spx_read(child->streams[SPX_STDOUT], &byte, 1, &child->os_error));
     release(child);
 }
 
@@ -177,25 +177,25 @@ static int drain_outputs(test_child *child, long *stdout_count, long *stderr_cou
     long *counts[] = {NULL, stdout_count, stderr_count};
     int ended[] = {1, 0, 0};
     *stdout_count = *stderr_count = 0;
-    for (int idle_ms = 0; idle_ms < MAX_IDLE_MS && !(ended[SP_STDOUT] && ended[SP_STDERR]);) {
+    for (int idle_ms = 0; idle_ms < MAX_IDLE_MS && !(ended[SPX_STDOUT] && ended[SPX_STDERR]);) {
         int progressed = 0;
-        for (int stream = SP_STDOUT; stream <= SP_STDERR; stream++) {
+        for (int stream = SPX_STDOUT; stream <= SPX_STDERR; stream++) {
             if (ended[stream]) continue;
-            int n = sp_read(child->streams[stream], chunk, sizeof chunk, &child->os_error);
-            if (n == SP_EOF) ended[stream] = 1;
+            int n = spx_read(child->streams[stream], chunk, sizeof chunk, &child->os_error);
+            if (n == SPX_EOF) ended[stream] = 1;
             else if (n > 0) { *counts[stream] += n; progressed = 1; }
-            else if (n != SP_WOULD_BLOCK) return 0;
+            else if (n != SPX_WOULD_BLOCK) return 0;
         }
         if (!progressed) { sleep_ms(1); idle_ms++; }
     }
-    return ended[SP_STDOUT] && ended[SP_STDERR];
+    return ended[SPX_STDOUT] && ended[SPX_STDERR];
 }
 
 static void stderr_of_child_can_be_read_until_its_end(void) {
     test_child *child = spawn_helper("err", "4");
     ASSERT(child != NULL);
     char bytes[16] = {0};
-    ASSERT_INT(4, read_until_end(child, SP_STDERR, bytes, sizeof bytes));
+    ASSERT_INT(4, read_until_end(child, SPX_STDERR, bytes, sizeof bytes));
     ASSERT(!strcmp("eeee", bytes));
     release(child);
 }
@@ -211,23 +211,23 @@ static void large_output_on_both_streams_is_fully_delivered(void) {
 }
 
 static void merged_stderr_arrives_on_stdout(void) {
-    test_child *child = spawn_with((spawn_options){.args = {"both", "3"}, .flags = SP_MERGE_STDERR});
+    test_child *child = spawn_with((spawn_options){.args = {"both", "3"}, .flags = SPX_MERGE_STDERR});
     ASSERT(child != NULL);
     char bytes[16] = {0};
-    ASSERT_INT(6, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
+    ASSERT_INT(6, read_until_end(child, SPX_STDOUT, bytes, sizeof bytes));
     ASSERT(!strcmp("oooeee", bytes));
     char byte;
-    ASSERT_INT(SP_ERROR, sp_read(child->streams[SP_STDERR], &byte, 1, &child->os_error));
+    ASSERT_INT(SPX_ERROR, spx_read(child->streams[SPX_STDERR], &byte, 1, &child->os_error));
     release(child);
 }
 
 static void bytes_written_to_stdin_reach_the_child(void) {
     test_child *child = spawn_helper("echo", "");
     ASSERT(child != NULL);
-    ASSERT_INT(5, sp_write(child->streams[SP_STDIN], child->write_state, "hello", 5, &child->os_error));
-    ASSERT_INT(SP_OK, close_stdin(child));
+    ASSERT_INT(5, spx_write(child->streams[SPX_STDIN], child->write_state, "hello", 5, &child->os_error));
+    ASSERT_INT(SPX_OK, close_stdin(child));
     char bytes[16] = {0};
-    ASSERT_INT(5, read_until_end(child, SP_STDOUT, bytes, sizeof bytes));
+    ASSERT_INT(5, read_until_end(child, SPX_STDOUT, bytes, sizeof bytes));
     ASSERT(!strcmp("hello", bytes));
     release(child);
 }
@@ -237,8 +237,8 @@ static void writing_more_than_the_child_accepts_would_block(void) {
     ASSERT(child != NULL);
     static char chunk[65536];
     int outcome = 0;
-    for (int attempt = 0; attempt < 1000 && outcome >= 0; attempt++) outcome = sp_write(child->streams[SP_STDIN], child->write_state, chunk, sizeof chunk, &child->os_error);
-    ASSERT_INT(SP_WOULD_BLOCK, outcome);
+    for (int attempt = 0; attempt < 1000 && outcome >= 0; attempt++) outcome = spx_write(child->streams[SPX_STDIN], child->write_state, chunk, sizeof chunk, &child->os_error);
+    ASSERT_INT(SPX_WOULD_BLOCK, outcome);
     release(child);
 }
 
@@ -247,7 +247,7 @@ static void writing_to_an_exited_child_reports_a_broken_pipe(void) {
     ASSERT(child != NULL);
     int exit_code, term_signal;
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
-    ASSERT_INT(SP_ERROR, sp_write(child->streams[SP_STDIN], child->write_state, "x", 1, &child->os_error));
+    ASSERT_INT(SPX_ERROR, spx_write(child->streams[SPX_STDIN], child->write_state, "x", 1, &child->os_error));
     ASSERT(IS_BROKEN_PIPE(child->os_error));
     release(child);
 }
@@ -255,8 +255,8 @@ static void writing_to_an_exited_child_reports_a_broken_pipe(void) {
 static void writing_after_stdin_was_closed_is_an_error(void) {
     test_child *child = spawn_helper("echo", "");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_OK, close_stdin(child));
-    ASSERT_INT(SP_ERROR, sp_write(child->streams[SP_STDIN], child->write_state, "x", 1, &child->os_error));
+    ASSERT_INT(SPX_OK, close_stdin(child));
+    ASSERT_INT(SPX_ERROR, spx_write(child->streams[SPX_STDIN], child->write_state, "x", 1, &child->os_error));
     release(child);
 }
 
@@ -264,7 +264,7 @@ static void writing_after_stdin_was_closed_is_an_error(void) {
 static int stdout_equals(test_child *child, const char *expected) {
     char bytes[4096] = {0};
     if (!child) return 0;
-    long count = read_until_end(child, SP_STDOUT, bytes, sizeof bytes - 1);
+    long count = read_until_end(child, SPX_STDOUT, bytes, sizeof bytes - 1);
     release(child);
     if (count < 0 || strcmp(expected, bytes)) {
         printf("    stdout was \"%s\", expected \"%s\"\n", bytes, expected);
@@ -278,15 +278,15 @@ static void child_runs_in_the_given_working_directory(void) {
 }
 
 static void child_inherits_the_environment_by_default(void) {
-    set_own_env("SP_TEST_INHERITED", "from-parent");
-    ASSERT(stdout_equals(spawn_helper("env", "SP_TEST_INHERITED"), "from-parent"));
+    set_own_env("SPX_TEST_INHERITED", "from-parent");
+    ASSERT(stdout_equals(spawn_helper("env", "SPX_TEST_INHERITED"), "from-parent"));
 }
 
 static void given_environment_replaces_the_inherited_one(void) {
-    const char *const envp[] = {"SP_TEST_GIVEN=hello", NULL};
-    set_own_env("SP_TEST_INHERITED", "from-parent");
-    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"env", "SP_TEST_GIVEN"}, .envp = envp}), "hello"));
-    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"env", "SP_TEST_INHERITED"}, .envp = envp}), "<unset>"));
+    const char *const envp[] = {"SPX_TEST_GIVEN=hello", NULL};
+    set_own_env("SPX_TEST_INHERITED", "from-parent");
+    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"env", "SPX_TEST_GIVEN"}, .envp = envp}), "hello"));
+    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"env", "SPX_TEST_INHERITED"}, .envp = envp}), "<unset>"));
 }
 
 static void arguments_reach_the_child_unchanged(void) {
@@ -306,11 +306,11 @@ static void bare_program_name_is_searched_in_path(void) {
 }
 
 static void null_wired_streams_are_not_readable_and_do_not_stall_the_child(void) {
-    test_child *child = spawn_with((spawn_options){.args = {"both", "200000"}, .wirings = {SP_NULL, SP_NULL, SP_NULL}});
+    test_child *child = spawn_with((spawn_options){.args = {"both", "200000"}, .wirings = {SPX_NULL, SPX_NULL, SPX_NULL}});
     ASSERT(child != NULL);
     char byte;
-    ASSERT_INT(SP_ERROR, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
-    ASSERT_INT(SP_ERROR, sp_read(child->streams[SP_STDERR], &byte, 1, &child->os_error));
+    ASSERT_INT(SPX_ERROR, spx_read(child->streams[SPX_STDOUT], &byte, 1, &child->os_error));
+    ASSERT_INT(SPX_ERROR, spx_read(child->streams[SPX_STDERR], &byte, 1, &child->os_error));
     int exit_code = -1, term_signal = -1;
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
     ASSERT_INT(0, exit_code);
@@ -318,7 +318,7 @@ static void null_wired_streams_are_not_readable_and_do_not_stall_the_child(void)
 }
 
 static void null_wired_stdin_is_already_at_its_end(void) {
-    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"echo"}, .wirings = {SP_NULL, SP_PIPE, SP_PIPE}}), ""));
+    ASSERT(stdout_equals(spawn_with((spawn_options){.args = {"echo"}, .wirings = {SPX_NULL, SPX_PIPE, SPX_PIPE}}), ""));
 }
 
 #ifndef _WIN32
@@ -328,7 +328,7 @@ static void inherited_stdout_is_the_stdout_of_the_spawner(void) {
     ASSERT(pipe(capture) == 0);
     saved_stdout = dup(STDOUT_FILENO);
     dup2(capture[1], STDOUT_FILENO);
-    test_child *child = spawn_with((spawn_options){.args = {"out", "3"}, .wirings = {SP_PIPE, SP_INHERIT, SP_PIPE}});
+    test_child *child = spawn_with((spawn_options){.args = {"out", "3"}, .wirings = {SPX_PIPE, SPX_INHERIT, SPX_PIPE}});
     int exit_code = -1, term_signal = -1;
     int ended = child && wait_for_exit(child, &exit_code, &term_signal);
     dup2(saved_stdout, STDOUT_FILENO);
@@ -348,10 +348,10 @@ static void a_child_does_not_hold_the_streams_of_another(void) {
     test_child *echoing = spawn_helper("echo", "");
     test_child *bystander = spawn_helper("sleep", "2000");
     ASSERT(echoing != NULL && bystander != NULL);
-    ASSERT_INT(SP_OK, close_stdin(echoing));
+    ASSERT_INT(SPX_OK, close_stdin(echoing));
     int exit_code = -1, term_signal = -1;
     for (int attempt = 0, exited = 0; attempt < 1000 && !exited; attempt++) {
-        sp_poll_exit(echoing->process, &exited, &exit_code, &term_signal, &echoing->os_error);
+        spx_poll_exit(echoing->process, &exited, &exit_code, &term_signal, &echoing->os_error);
         sleep_ms(1);
     }
     ASSERT_INT(0, exit_code); /* it only ends once every writer of its stdin is gone */
@@ -369,7 +369,7 @@ static void a_child_does_not_hold_the_streams_of_another(void) {
 static void terminated_child_ends(void) {
     test_child *child = spawn_helper("sleep", "10000");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_OK, sp_terminate(child->process, &child->os_error));
+    ASSERT_INT(SPX_OK, spx_terminate(child->process, &child->os_error));
     int exit_code = -1, term_signal = -1;
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
     EXPECT_STOPPED(exit_code, term_signal, 15);
@@ -379,7 +379,7 @@ static void terminated_child_ends(void) {
 static void killed_child_ends(void) {
     test_child *child = spawn_helper("sleep", "10000");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_OK, sp_kill(child->process, &child->os_error));
+    ASSERT_INT(SPX_OK, spx_kill(child->process, &child->os_error));
     int exit_code = -1, term_signal = -1;
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
     EXPECT_STOPPED(exit_code, term_signal, 9);
@@ -389,25 +389,25 @@ static void killed_child_ends(void) {
 static void child_has_a_pid(void) {
     test_child *child = spawn_helper("exit", "0");
     ASSERT(child != NULL);
-    ASSERT(sp_pid(child->process) > 0);
+    ASSERT(spx_pid(child->process) > 0);
     release(child);
 }
 
 static void os_errors_have_a_message(void) {
     char message[256] = {0};
-    ASSERT_INT(SP_OK, sp_error_message(ENOENT, message, sizeof message));
+    ASSERT_INT(SPX_OK, spx_error_message(ENOENT, message, sizeof message));
     ASSERT(strlen(message) > 0);
 }
 
 static void shim_reports_its_abi_version(void) {
-    ASSERT_INT(2, sp_abi_version());
+    ASSERT_INT(1, spx_abi_version());
 }
 
 #ifndef _WIN32
 static void child_ends_with_the_given_signal(void) {
     test_child *child = spawn_helper("sleep", "10000");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_OK, sp_signal(child->process, SIGINT, &child->os_error));
+    ASSERT_INT(SPX_OK, spx_signal(child->process, SIGINT, &child->os_error));
     int exit_code = -1, term_signal = -1;
     ASSERT(wait_for_exit(child, &exit_code, &term_signal));
     ASSERT_INT(SIGINT, term_signal);
@@ -440,39 +440,39 @@ static void program_is_found_without_its_extension(void) {
 static void sending_a_signal_is_not_supported(void) {
     test_child *child = spawn_helper("sleep", "100");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_ERROR, sp_signal(child->process, 2, &child->os_error));
+    ASSERT_INT(SPX_ERROR, spx_signal(child->process, 2, &child->os_error));
     release(child);
 }
 #endif
 
 static void only_piped_streams_are_handed_to_the_caller(void) {
-    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .wirings = {SP_NULL, SP_PIPE, SP_INHERIT}});
+    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .wirings = {SPX_NULL, SPX_PIPE, SPX_INHERIT}});
     ASSERT(child != NULL);
-    ASSERT(child->streams[SP_STDIN] == SP_NO_STREAM);
-    ASSERT(child->streams[SP_STDOUT] != SP_NO_STREAM);
-    ASSERT(child->streams[SP_STDERR] == SP_NO_STREAM);
+    ASSERT(child->streams[SPX_STDIN] == SPX_NO_STREAM);
+    ASSERT(child->streams[SPX_STDOUT] != SPX_NO_STREAM);
+    ASSERT(child->streams[SPX_STDERR] == SPX_NO_STREAM);
     release(child);
 }
 
 static void merged_stderr_is_not_handed_to_the_caller(void) {
-    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .flags = SP_MERGE_STDERR});
+    test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .flags = SPX_MERGE_STDERR});
     ASSERT(child != NULL);
-    ASSERT(child->streams[SP_STDERR] == SP_NO_STREAM);
+    ASSERT(child->streams[SPX_STDERR] == SPX_NO_STREAM);
     release(child);
 }
 
 static void closing_an_output_stream_makes_it_unreadable(void) {
     test_child *child = spawn_helper("sleep", "100");
     ASSERT(child != NULL);
-    ASSERT_INT(SP_OK, sp_close(child->streams[SP_STDOUT], NULL, 0, &child->os_error));
+    ASSERT_INT(SPX_OK, spx_close(child->streams[SPX_STDOUT], NULL, 0, &child->os_error));
     char byte;
-    ASSERT_INT(SP_ERROR, sp_read(child->streams[SP_STDOUT], &byte, 1, &child->os_error));
-    child->streams[SP_STDOUT] = SP_NO_STREAM;
+    ASSERT_INT(SPX_ERROR, spx_read(child->streams[SPX_STDOUT], &byte, 1, &child->os_error));
+    child->streams[SPX_STDOUT] = SPX_NO_STREAM;
     release(child);
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) { printf("usage: sp_tests <path to sp_test_helper>\n"); return 2; }
+    if (argc < 2) { printf("usage: spx_tests <path to spx_test_helper>\n"); return 2; }
     helper = argv[1];
     RUN(child_exit_code_is_reported);
     RUN(spawning_a_missing_program_fails_with_the_os_error);
@@ -511,5 +511,5 @@ int main(int argc, char **argv) {
     RUN(only_piped_streams_are_handed_to_the_caller);
     RUN(merged_stderr_is_not_handed_to_the_caller);
     RUN(closing_an_output_stream_makes_it_unreadable);
-    return sp_test_summary();
+    return spx_test_summary();
 }

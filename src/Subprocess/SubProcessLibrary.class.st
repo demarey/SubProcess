@@ -33,9 +33,9 @@ Class {
 
 { #category : 'accessing' }
 SubProcessLibrary class >> abiVersion [
-	"The value of SP_ABI_VERSION in the header my calls were written against"
+	"The value of SPX_ABI_VERSION in the header my calls were written against"
 
-	^ 2
+	^ 1
 ]
 
 { #category : 'accessing' }
@@ -69,7 +69,7 @@ SubProcessLibrary >> endOfStream [
 SubProcessLibrary >> ensureAbiVersion: anInteger [
 
 	| found |
-	found := self sp_abi_version.
+	found := self spx_abi_version.
 	found = anInteger ifFalse: [
 		SPXLibraryVersionMismatch signal:
 			'Expected version ' , anInteger printString , ' of the subprocess shim, found version ' , found printString ]
@@ -95,7 +95,7 @@ SubProcessLibrary >> giveUpIfEnded: aProcessId [
 
 	| ended |
 	ended := [ (self pollExitOf: aProcessId) isNotNil ] on: SPXError do: [ :error | true ].
-	ended ifTrue: [ self sp_release: aProcessId ].
+	ended ifTrue: [ self spx_release: aProcessId ].
 	^ ended
 ]
 
@@ -128,13 +128,13 @@ SubProcessLibrary >> messageOfOsError: anErrorCode [
 
 	| message |
 	message := ByteArray new: 512.
-	self sp_error_message: anErrorCode into: message capacity: message size.
+	self spx_error_message: anErrorCode into: message capacity: message size.
 	^ (message copyFrom: 1 to: (message indexOf: 0) - 1) utf8Decoded
 ]
 
 { #category : 'private' }
 SubProcessLibrary >> newIdHolder: aCount [
-	"Room for that many sp_id values"
+	"Room for that many spx_id values"
 
 	^ ByteArray new: aCount * self sizeOfId
 ]
@@ -161,7 +161,7 @@ SubProcessLibrary >> pollExitOf: aProcessId [
 	exitCode := self exitHolders second.
 	terminationSignal := self exitHolders third.
 	self succeed: (self
-			 sp_poll_exit: aProcessId
+			 spx_poll_exit: aProcessId
 			 exited: exited
 			 exitCode: exitCode
 			 terminationSignal: terminationSignal
@@ -200,87 +200,87 @@ SubProcessLibrary >> showConsoleFlag [
 
 { #category : 'private' }
 SubProcessLibrary >> sizeOfId [
-	"sp_id is 64 bits wide on every platform"
+	"spx_id is 64 bits wide on every platform"
 
 	^ 8
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_abi_version [
+SubProcessLibrary >> spx_abi_version [
 
-	^ self ffiCall: #( int sp_abi_version #( ) )
+	^ self ffiCall: #( int spx_abi_version #( ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_close: aStreamId writeState: aWriteState force: aFlag osError: anErrorHolder [
+SubProcessLibrary >> spx_close: aStreamId writeState: aWriteState force: aFlag osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_close #( int64 aStreamId , void * aWriteState , int aFlag , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_close #( int64 aStreamId , void * aWriteState , int aFlag , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_error_message: anErrorCode into: aByteArray capacity: aSize [
+SubProcessLibrary >> spx_error_message: anErrorCode into: aByteArray capacity: aSize [
 
-	^ self ffiCall: #( int sp_error_message #( int anErrorCode , void * aByteArray , int aSize ) )
+	^ self ffiCall: #( int spx_error_message #( int anErrorCode , void * aByteArray , int aSize ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_kill: aProcessId osError: anErrorHolder [
+SubProcessLibrary >> spx_kill: aProcessId osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_kill #( int64 aProcessId , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_kill #( int64 aProcessId , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_pid: aProcessId [
+SubProcessLibrary >> spx_pid: aProcessId [
 
-	^ self ffiCall: #( long sp_pid #( int64 aProcessId ) )
+	^ self ffiCall: #( long spx_pid #( int64 aProcessId ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_poll_exit: aProcessId exited: exited exitCode: exitCode terminationSignal: terminationSignal osError: anErrorHolder [
+SubProcessLibrary >> spx_poll_exit: aProcessId exited: exited exitCode: exitCode terminationSignal: terminationSignal osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_poll_exit #( int64 aProcessId , void * exited , void * exitCode , void * terminationSignal , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_poll_exit #( int64 aProcessId , void * exited , void * exitCode , void * terminationSignal , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_read: aStreamId into: aByteArray capacity: aSize osError: anErrorHolder [
+SubProcessLibrary >> spx_read: aStreamId into: aByteArray capacity: aSize osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_read #( int64 aStreamId , void * aByteArray , int aSize , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_read #( int64 aStreamId , void * aByteArray , int aSize , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_release: aProcessId [
+SubProcessLibrary >> spx_release: aProcessId [
 
-	^ self ffiCall: #( void sp_release #( int64 aProcessId ) )
+	^ self ffiCall: #( void spx_release #( int64 aProcessId ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_signal: aProcessId number: aSignalNumber osError: anErrorHolder [
+SubProcessLibrary >> spx_signal: aProcessId number: aSignalNumber osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_signal #( int64 aProcessId , int aSignalNumber , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_signal #( int64 aProcessId , int aSignalNumber , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_spawn: program argv: argv envp: envp cwd: cwd stdin: stdinWiring stdout: stdoutWiring stderr: stderrWiring flags: flags process: processHolder streams: streamsHolder osError: anErrorHolder [
+SubProcessLibrary >> spx_spawn: program argv: argv envp: envp cwd: cwd stdin: stdinWiring stdout: stdoutWiring stderr: stderrWiring flags: flags process: processHolder streams: streamsHolder osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_spawn #( void * program , void * argv , void * envp , void * cwd , int stdinWiring , int stdoutWiring , int stderrWiring , int flags , void * processHolder , void * streamsHolder , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_spawn #( void * program , void * argv , void * envp , void * cwd , int stdinWiring , int stdoutWiring , int stderrWiring , int flags , void * processHolder , void * streamsHolder , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_terminate: aProcessId osError: anErrorHolder [
+SubProcessLibrary >> spx_terminate: aProcessId osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_terminate #( int64 aProcessId , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_terminate #( int64 aProcessId , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_write: aStreamId writeState: aWriteState bytes: aByteArray count: aSize osError: anErrorHolder [
+SubProcessLibrary >> spx_write: aStreamId writeState: aWriteState bytes: aByteArray count: aSize osError: anErrorHolder [
 
-	^ self ffiCall: #( int sp_write #( int64 aStreamId , void * aWriteState , void * aByteArray , int aSize , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_write #( int64 aStreamId , void * aWriteState , void * aByteArray , int aSize , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
-SubProcessLibrary >> sp_write_state_size [
+SubProcessLibrary >> spx_write_state_size [
 
-	^ self ffiCall: #( int sp_write_state_size #( ) )
+	^ self ffiCall: #( int spx_write_state_size #( ) )
 ]
 
 { #category : 'process backend' }
@@ -295,7 +295,7 @@ SubProcessLibrary >> spawn: aCommand environment: anEnvironment [
 		streamsHolder := self newIdHolder: 3.
 		outcome := [
 		           self
-			           sp_spawn: arguments program
+			           spx_spawn: arguments program
 			           argv: arguments argumentVector
 			           envp: arguments environment
 			           cwd: arguments workingDirectory
@@ -351,7 +351,7 @@ SubProcessLibrary >> allocateWriteStateFor: aStdinId [
 	"The memory the C library needs between two writes to that stdin: zeros, outside the Pharo heap, where it never moves. Nothing where it needs none."
 
 	| size state |
-	size := self sp_write_state_size.
+	size := self spx_write_state_size.
 	size = 0 ifTrue: [ ^ self ].
 	state := ExternalAddress allocate: size.
 	LibC memCopy: (ByteArray new: size) to: state size: size.
@@ -370,7 +370,7 @@ SubProcessLibrary >> close: aStreamId force: aBoolean [
 
 	| outcome |
 	outcome := self
-		           sp_close: aStreamId
+		           spx_close: aStreamId
 		           writeState: (self writeStateOf: aStreamId)
 		           force: (aBoolean ifTrue: [ 1 ] ifFalse: [ 0 ])
 		           osError: self osError.
@@ -397,7 +397,7 @@ SubProcessLibrary >> exitStatusOf: aProcessId [
 SubProcessLibrary >> forget: aProcessId [
 	"Give back the identifier of a process whose exit was reported"
 
-	self exclusively: [ self sp_release: aProcessId ]
+	self exclusively: [ self spx_release: aProcessId ]
 ]
 
 { #category : 'private' }
@@ -408,7 +408,7 @@ SubProcessLibrary >> freeWriteStateOf: aStreamId [
 
 { #category : 'private' }
 SubProcessLibrary >> idOrNil: anId [
-	"nil for SP_NO_STREAM, the identifier of a Stream that is not piped to the image"
+	"nil for SPX_NO_STREAM, the identifier of a Stream that is not piped to the image"
 
 	^ anId = self noStream ifFalse: [ anId ]
 ]
@@ -416,7 +416,7 @@ SubProcessLibrary >> idOrNil: anId [
 { #category : 'process backend' }
 SubProcessLibrary >> kill: aProcessId [
 
-	self exclusively: [ self succeed: (self sp_kill: aProcessId osError: self osError) ]
+	self exclusively: [ self succeed: (self spx_kill: aProcessId osError: self osError) ]
 ]
 
 { #category : 'private - constants' }
@@ -428,7 +428,7 @@ SubProcessLibrary >> noStream [
 { #category : 'process backend' }
 SubProcessLibrary >> pidOf: aProcessId [
 
-	^ self sp_pid: aProcessId
+	^ self spx_pid: aProcessId
 ]
 
 { #category : 'process backend' }
@@ -438,7 +438,7 @@ SubProcessLibrary >> read: aStreamId [
 	^ self exclusively: [
 		| count |
 		count := self
-			         sp_read: aStreamId
+			         spx_read: aStreamId
 			         into: self readBuffer
 			         capacity: self readBuffer size
 			         osError: self osError.
@@ -469,13 +469,13 @@ SubProcessLibrary >> sessionStarted [
 { #category : 'process backend' }
 SubProcessLibrary >> signal: aSignalNumber to: aProcessId [
 
-	self exclusively: [ self succeed: (self sp_signal: aProcessId number: aSignalNumber osError: self osError) ]
+	self exclusively: [ self succeed: (self spx_signal: aProcessId number: aSignalNumber osError: self osError) ]
 ]
 
 { #category : 'process backend' }
 SubProcessLibrary >> terminate: aProcessId [
 
-	self exclusively: [ self succeed: (self sp_terminate: aProcessId osError: self osError) ]
+	self exclusively: [ self succeed: (self spx_terminate: aProcessId osError: self osError) ]
 ]
 
 { #category : 'process backend' }
@@ -486,7 +486,7 @@ SubProcessLibrary >> write: bytes startingAt: anIndex to: aStreamId [
 		| chunk count |
 		chunk := bytes copyFrom: anIndex to: (anIndex + self class transferSize - 1 min: bytes size).
 		count := self
-			         sp_write: aStreamId
+			         spx_write: aStreamId
 			         writeState: (self writeStateOf: aStreamId)
 			         bytes: chunk
 			         count: chunk size
@@ -542,7 +542,7 @@ SubProcessLibrary >> exitHolders [
 SubProcessLibrary >> ensureLoaded [
 	"If I cannot be loaded, say so when the reason is a system I do not support. The system is only looked at after a failure, so that a version read wrongly can never keep a working system from being used."
 
-	[ self sp_abi_version ]
+	[ self spx_abi_version ]
 		on: Error
 		do: [ :error |
 			SPXUnsupportedSystem signalIfUnsupported: OSPlatform current.

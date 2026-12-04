@@ -88,7 +88,7 @@ make -C c test lib
 The Pharo tests run with the library next to the image:
 
 ```bash
-SP_TEST_HELPER=$PWD/build/sp_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
+SPX_TEST_HELPER=$PWD/build/spx_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
 ```
 
 Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.

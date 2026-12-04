@@ -1,4 +1,4 @@
-/* A predictable child program for the test suites. Usage: sp_test_helper <mode> [args] */
+/* A predictable child program for the test suites. Usage: spx_test_helper <mode> [args] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

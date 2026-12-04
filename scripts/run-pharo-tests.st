@@ -1,12 +1,12 @@
-"Loads Subprocess from the repository named by the environment variable SP_REPOSITORY (default: the
+"Loads Subprocess from the repository named by the environment variable SPX_REPOSITORY (default: the
 working directory), runs its tests and exits with 0 only if all of them pass.
 
-  SP_TEST_HELPER=/path/to/sp_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
+  SPX_TEST_HELPER=/path/to/spx_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
 
-The shim library must be next to the image; without SP_TEST_HELPER the end-to-end tests are skipped."
+The shim library must be next to the image; without SPX_TEST_HELPER the end-to-end tests are skipped."
 | out repository result |
 out := Stdio stdout.
-repository := (OSEnvironment current at: 'SP_REPOSITORY' ifAbsent: [ FileSystem workingDirectory fullName ]) asFileReference.
+repository := (OSEnvironment current at: 'SPX_REPOSITORY' ifAbsent: [ FileSystem workingDirectory fullName ]) asFileReference.
 [
 Metacello new
 	baseline: 'Subprocess';

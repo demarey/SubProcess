@@ -6,11 +6,11 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 
 if(WIN32)
-  set(BACKEND src/sp_win32.c)
+  set(BACKEND src/spx_win32.c)
 else()
-  set(BACKEND src/sp_posix.c)
+  set(BACKEND src/spx_posix.c)
 endif()
-set(SOURCES ${BACKEND} src/sp_common.c)
+set(SOURCES ${BACKEND} src/spx_common.c)
 
 if(MSVC)
   add_compile_options(/W4 /WX /D_CRT_SECURE_NO_WARNINGS)
@@ -26,9 +26,9 @@ if(WIN32)
 endif()
 
 # The tests compile the backend in, so that they also run where the library is not on the search path.
-add_executable(sp_test_helper test/sp_test_helper.c)
-add_executable(sp_tests test/sp_tests.c ${SOURCES})
-target_include_directories(sp_tests PRIVATE include test)
+add_executable(spx_test_helper test/spx_test_helper.c)
+add_executable(spx_tests test/spx_tests.c ${SOURCES})
+target_include_directories(spx_tests PRIVATE include test)
 
 enable_testing()
-add_test(NAME shim COMMAND sp_tests $<TARGET_FILE:sp_test_helper>)
+add_test(NAME shim COMMAND spx_tests $<TARGET_FILE:spx_test_helper>)

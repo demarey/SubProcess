@@ -33,19 +33,19 @@ jobs:
         run: |
           mkdir -p out
           find build -name '${{ matrix.library }}' -exec cp {} out/ \;
-          find build \( -name sp_tests -o -name sp_tests.exe -o -name sp_test_helper -o -name sp_test_helper.exe \) -type f -exec cp {} out/ \;
+          find build \( -name spx_tests -o -name spx_tests.exe -o -name spx_test_helper -o -name spx_test_helper.exe \) -type f -exec cp {} out/ \;
           ls -l out
 
       - name: Test the shim
-        run: out/sp_tests "$PWD/out/$(cd out && ls sp_test_helper*)"
+        run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)"
 
       - name: Test from Pharo 14
         run: |
           mkdir pharo && cd pharo
           curl -fsSL https://get.pharo.org/64/140+vm | bash
           cp ../out/${{ matrix.library }} .
-          SP_REPOSITORY="$GITHUB_WORKSPACE" \
-          SP_TEST_HELPER="$GITHUB_WORKSPACE/out/$(cd ../out && ls sp_test_helper*)" \
+          SPX_REPOSITORY="$GITHUB_WORKSPACE" \
+          SPX_TEST_HELPER="$GITHUB_WORKSPACE/out/$(cd ../out && ls spx_test_helper*)" \
             ./pharo Pharo.image st ../scripts/run-pharo-tests.st
 
       - name: Name the release binary

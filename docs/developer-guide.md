@@ -7,12 +7,12 @@ is in [CONTEXT.md](../CONTEXT.md).
 
 ```
 c/include/subprocess_shim.h   the whole C interface
-c/src/sp_posix.c              macOS and Linux backend
-c/src/sp_win32.c              Windows backend
-c/src/sp_common.c             what the backends share
-c/test/sp_tests.c             tests of the C interface
-c/test/sp_test_helper.c       the program the tests spawn
-c/test/sp_test.h              the test macros
+c/src/spx_posix.c              macOS and Linux backend
+c/src/spx_win32.c              Windows backend
+c/src/spx_common.c             what the backends share
+c/test/spx_tests.c             tests of the C interface
+c/test/spx_test_helper.c       the program the tests spawn
+c/test/spx_test.h              the test macros
 c/Makefile                    local build, macOS and Linux
 c/CMakeLists.txt              build for all platforms and for CI
 src/Subprocess/               the Pharo code (Tonel)
@@ -59,7 +59,7 @@ From macOS or Linux, the Windows backend can at least be compiled with MinGW, wh
 mistakes before CI does:
 
 ```bash
-x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/subprocess_shim.dll c/src/sp_win32.c c/src/sp_common.c
+x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/subprocess_shim.dll c/src/spx_win32.c c/src/spx_common.c
 ```
 
 Warnings are errors in every build.
@@ -69,23 +69,23 @@ Warnings are errors in every build.
 **C tests.** `make -C c test`, or directly:
 
 ```bash
-build/sp_tests build/sp_test_helper
+build/spx_tests build/spx_test_helper
 ```
 
 The argument is the path of the helper program. Each test prints `ok` or `FAIL` with the failed
 check; the exit code is non-zero if any failed.
 
-**Pharo tests.** The library must be next to the image, and `SP_TEST_HELPER` must hold the path of
+**Pharo tests.** The library must be next to the image, and `SPX_TEST_HELPER` must hold the path of
 the helper, otherwise the end-to-end tests are skipped:
 
 ```bash
 cp build/libsubprocess_shim.dylib /path/to/image/directory/
-SP_TEST_HELPER=$PWD/build/sp_test_helper pharo /path/to/Pharo.image st scripts/run-pharo-tests.st
+SPX_TEST_HELPER=$PWD/build/spx_test_helper pharo /path/to/Pharo.image st scripts/run-pharo-tests.st
 ```
 
-The script loads the code from the working directory (or from `SP_REPOSITORY`), runs every test and
+The script loads the code from the working directory (or from `SPX_REPOSITORY`), runs every test and
 does not save the image. In the image itself, run the `Subprocess-Tests` package from the test
-runner; start Pharo with `SP_TEST_HELPER` set to include the end-to-end tests.
+runner; start Pharo with `SPX_TEST_HELPER` set to include the end-to-end tests.
 
 | Test class | Tests | Needs the library |
 |---|---|---|
@@ -126,7 +126,7 @@ own `OSPlatform` classes as extension methods prefixed `subprocess`, and library
 
 ## The test helper
 
-`sp_test_helper <mode> [argument]` is a child that does one predictable thing, so that no test
+`spx_test_helper <mode> [argument]` is a child that does one predictable thing, so that no test
 depends on a shell or on programs that differ between systems.
 
 | Mode | Does |
@@ -147,10 +147,10 @@ Add a mode when a test needs a child behaviour that none of these gives.
 1. Write the failing C test.
 2. Declare the function in `subprocess_shim.h`, with a comment that says what each outcome means.
 3. Implement it in **both** backends. If one platform cannot do it, it still exists there and answers
-   `SP_ERROR`, like `sp_signal` on Windows.
+   `SPX_ERROR`, like `spx_signal` on Windows.
 4. Keep it stateless: a function takes the identifiers it needs and reports its error through an
    `os_error` argument. No static variables, nothing allocated that outlives the call.
-5. Bump `SP_ABI_VERSION` in the header and `SubProcessLibrary class>>abiVersion` together whenever a
+5. Bump `SPX_ABI_VERSION` in the header and `SubProcessLibrary class>>abiVersion` together whenever a
    signature or a constant changes. The image refuses a library with another version instead of
    crashing in it.
 6. Bind it in `SubProcessLibrary`: one `sp_...` method holding the `ffiCall:`, and a process backend message that turns

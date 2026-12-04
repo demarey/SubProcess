@@ -1,5 +1,5 @@
 "
-I test Subprocess end to end: real Child Processes spawned through the real Shim. The children are the test helper program built with the Shim; I am skipped unless the environment variable SP_TEST_HELPER holds its path.
+I test Subprocess end to end: real Child Processes spawned through the real Shim. The children are the test helper program built with the Shim; I am skipped unless the environment variable SPX_TEST_HELPER holds its path.
 "
 Class {
 	#name : 'SPXShimIntegrationTest',
@@ -28,7 +28,7 @@ SPXShimIntegrationTest >> helper: arguments [
 { #category : 'running' }
 SPXShimIntegrationTest >> helperPath [
 
-	^ OSEnvironment current at: 'SP_TEST_HELPER' ifAbsent: [ self skip: 'SP_TEST_HELPER is not set' ]
+	^ OSEnvironment current at: 'SPX_TEST_HELPER' ifAbsent: [ self skip: 'SPX_TEST_HELPER is not set' ]
 ]
 
 { #category : 'running' }
@@ -80,9 +80,9 @@ SPXShimIntegrationTest >> testChildRunsInTheGivenWorkingDirectory [
 SPXShimIntegrationTest >> testEnvironmentIsInheritedAndCanBeOverridden [
 
 	| result |
-	result := ((self helper: #( 'env' 'SP_TEST_VARIABLE' )) environmentAt: 'SP_TEST_VARIABLE' put: 'çava') runIn: spawner.
+	result := ((self helper: #( 'env' 'SPX_TEST_VARIABLE' )) environmentAt: 'SPX_TEST_VARIABLE' put: 'çava') runIn: spawner.
 	self assert: result stdoutString equals: 'çava'.
-	result := (self helper: #( 'env' 'SP_TEST_HELPER' )) runIn: spawner.
+	result := (self helper: #( 'env' 'SPX_TEST_HELPER' )) runIn: spawner.
 	self assert: result stdoutString equals: self helperPath
 ]
 

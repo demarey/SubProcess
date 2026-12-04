@@ -18,7 +18,7 @@ extern char **environ;
 #define STREAM_COUNT 3
 #define NO_FD -1
 #define FIRST_FD_ABOVE_STANDARD_STREAMS 3
-#define MERGED_INTO_STDOUT -1 /* internal Stream Wiring of stderr under SP_MERGE_STDERR */
+#define MERGED_INTO_STDOUT -1 /* internal Stream Wiring of stderr under SPX_MERGE_STDERR */
 
 /* Both ends of one Stream while a spawn is being prepared. */
 typedef struct {
@@ -28,7 +28,7 @@ typedef struct {
 
 static int fail(int *os_error, int error) {
     *os_error = error;
-    return SP_ERROR;
+    return SPX_ERROR;
 }
 
 static void close_fd(int *fd) {
@@ -74,7 +74,7 @@ static int never_raise_sigpipe_on(int fd) {
 static int open_pipe(int stream, stream_ends *ends) {
     int fds[2];
     if (pipe(fds) < 0) return errno;
-    int child_reads = stream == SP_STDIN;
+    int child_reads = stream == SPX_STDIN;
     ends->child_end = fds[child_reads ? 0 : 1];
     ends->image_end = fds[child_reads ? 1 : 0];
     int error = 0;
@@ -83,7 +83,7 @@ static int open_pipe(int stream, stream_ends *ends) {
     if (!error) error = keep_out_of_other_children(ends->child_end);
     if (!error) error = keep_out_of_other_children(ends->image_end);
     if (!error) error = never_wait_on(ends->image_end);
-    if (!error && stream == SP_STDIN) error = never_raise_sigpipe_on(ends->image_end);
+    if (!error && stream == SPX_STDIN) error = never_raise_sigpipe_on(ends->image_end);
     return error;
 }
 
@@ -95,9 +95,9 @@ static int open_nowhere(stream_ends *ends) {
 
 static int open_stream(int stream, int wiring, stream_ends *ends) {
     switch (wiring) {
-    case SP_PIPE: return open_pipe(stream, ends);
-    case SP_NULL: return open_nowhere(ends);
-    case SP_INHERIT:
+    case SPX_PIPE: return open_pipe(stream, ends);
+    case SPX_NULL: return open_nowhere(ends);
+    case SPX_INHERIT:
     case MERGED_INTO_STDOUT: return 0;
     default: return EINVAL;
     }
@@ -115,7 +115,7 @@ static int open_streams(const int wirings[STREAM_COUNT], stream_ends ends[STREAM
 static int connect_streams(posix_spawn_file_actions_t *actions, const int wirings[STREAM_COUNT],
                            const stream_ends ends[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        int source = wirings[stream] == MERGED_INTO_STDOUT ? SP_STDOUT : ends[stream].child_end;
+        int source = wirings[stream] == MERGED_INTO_STDOUT ? SPX_STDOUT : ends[stream].child_end;
         if (source == NO_FD) continue; /* inherited */
         int error = posix_spawn_file_actions_adddup2(actions, source, stream);
         if (error) return error;
@@ -153,9 +153,9 @@ static int restore_default_signals(posix_spawnattr_t *attributes) {
 }
 
 /* Hands the caller's ends of the Streams over to the caller. */
-static void hand_over_streams(stream_ends ends[STREAM_COUNT], sp_id streams[STREAM_COUNT]) {
+static void hand_over_streams(stream_ends ends[STREAM_COUNT], spx_id streams[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        streams[stream] = ends[stream].image_end == NO_FD ? SP_NO_STREAM : ends[stream].image_end;
+        streams[stream] = ends[stream].image_end == NO_FD ? SPX_NO_STREAM : ends[stream].image_end;
         ends[stream].image_end = NO_FD;
     }
 }
@@ -194,11 +194,11 @@ static int spawn_with_setup(spawn_setup *setup, const char *program, const char 
     return error;
 }
 
-int sp_spawn(const char *program, const char *const argv[], const char *const envp[],
+int spx_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, sp_id *process, sp_id streams[3], int *os_error) {
+             int flags, spx_id *process, spx_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
-                                       flags & SP_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
+                                       flags & SPX_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_FD, NO_FD}, {NO_FD, NO_FD}, {NO_FD, NO_FD}};
     spawn_setup setup;
     pid_t pid = 0;
@@ -215,19 +215,19 @@ int sp_spawn(const char *program, const char *const argv[], const char *const en
     *process = pid;
     hand_over_streams(ends, streams);
     close_ends(ends);
-    return SP_OK;
+    return SPX_OK;
 }
 
 /* Answers the transfer outcome for a failed read() or write(). */
 static int transfer_failure(int *os_error) {
-    return errno == EAGAIN || errno == EWOULDBLOCK ? SP_WOULD_BLOCK : fail(os_error, errno);
+    return errno == EAGAIN || errno == EWOULDBLOCK ? SPX_WOULD_BLOCK : fail(os_error, errno);
 }
 
-int sp_read(sp_id stream, void *bytes, int capacity, int *os_error) {
+int spx_read(spx_id stream, void *bytes, int capacity, int *os_error) {
     for (;;) {
         ssize_t count = read((int)stream, bytes, (size_t)capacity);
         if (count > 0) return (int)count;
-        if (count == 0) return SP_EOF;
+        if (count == 0) return SPX_EOF;
         if (errno != EINTR) return transfer_failure(os_error);
     }
 }
@@ -256,11 +256,11 @@ static ssize_t write_without_sigpipe(int fd, const void *bytes, size_t count) {
 #endif
 
 /* A pipe needs no memory between two writes. */
-int sp_write_state_size(void) {
+int spx_write_state_size(void) {
     return 0;
 }
 
-int sp_write(sp_id stream, void *write_state, const void *bytes, int count, int *os_error) {
+int spx_write(spx_id stream, void *write_state, const void *bytes, int count, int *os_error) {
     (void)write_state;
     for (;;) {
         ssize_t written = write_without_sigpipe((int)stream, bytes, (size_t)count);
@@ -269,14 +269,14 @@ int sp_write(sp_id stream, void *write_state, const void *bytes, int count, int 
     }
 }
 
-/* Nothing accepted by sp_write is ever still on its way: closing never has to wait. */
-int sp_close(sp_id stream, void *write_state, int force, int *os_error) {
+/* Nothing accepted by spx_write is ever still on its way: closing never has to wait. */
+int spx_close(spx_id stream, void *write_state, int force, int *os_error) {
     (void)write_state;
     (void)force;
-    return close((int)stream) < 0 ? fail(os_error, errno) : SP_OK;
+    return close((int)stream) < 0 ? fail(os_error, errno) : SPX_OK;
 }
 
-int sp_poll_exit(sp_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
+int spx_poll_exit(spx_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
     int status;
     pid_t reaped = waitpid((pid_t)process, &status, WNOHANG);
     if (reaped < 0) return fail(os_error, errno);
@@ -285,31 +285,31 @@ int sp_poll_exit(sp_id process, int *exited, int *exit_code, int *term_signal, i
         *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
         *term_signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
     }
-    return SP_OK;
+    return SPX_OK;
 }
 
-int sp_signal(sp_id process, int signal_number, int *os_error) {
-    return kill((pid_t)process, signal_number) < 0 ? fail(os_error, errno) : SP_OK;
+int spx_signal(spx_id process, int signal_number, int *os_error) {
+    return kill((pid_t)process, signal_number) < 0 ? fail(os_error, errno) : SPX_OK;
 }
 
-int sp_terminate(sp_id process, int *os_error) {
-    return sp_signal(process, SIGTERM, os_error);
+int spx_terminate(spx_id process, int *os_error) {
+    return spx_signal(process, SIGTERM, os_error);
 }
 
-int sp_kill(sp_id process, int *os_error) {
-    return sp_signal(process, SIGKILL, os_error);
+int spx_kill(spx_id process, int *os_error) {
+    return spx_signal(process, SIGKILL, os_error);
 }
 
-long sp_pid(sp_id process) {
+long spx_pid(spx_id process) {
     return (long)process;
 }
 
 /* A pid is only a number: there is nothing to give back. */
-void sp_release(sp_id process) {
+void spx_release(spx_id process) {
     (void)process;
 }
 
-int sp_error_message(int os_error, char *message, int capacity) {
+int spx_error_message(int os_error, char *message, int capacity) {
     snprintf(message, (size_t)capacity, "%s", strerror(os_error));
-    return SP_OK;
+    return SPX_OK;
 }

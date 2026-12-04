@@ -15,9 +15,9 @@
 
 #define STREAM_COUNT 3
 #define NO_HANDLE NULL
-#define MERGED_INTO_STDOUT -1 /* internal Stream Wiring of stderr under SP_MERGE_STDERR */
+#define MERGED_INTO_STDOUT -1 /* internal Stream Wiring of stderr under SPX_MERGE_STDERR */
 #define STDIN_PIPE_BUFFER_SIZE 65536
-#define FORCED_EXIT_CODE 1 /* the exit code of a Child Process stopped by sp_terminate or sp_kill */
+#define FORCED_EXIT_CODE 1 /* the exit code of a Child Process stopped by spx_terminate or spx_kill */
 
 /* What one stdin stream needs between two calls. The caller provides it, filled with zeros, at an
  * address that never changes: the operating system writes into it while a write is in flight. */
@@ -35,12 +35,12 @@ typedef struct {
 
 /* --- small helpers ----------------------------------------------------- */
 
-static HANDLE as_handle(sp_id id) {
+static HANDLE as_handle(spx_id id) {
     return (HANDLE)(intptr_t)id;
 }
 
-static sp_id as_id(HANDLE handle) {
-    return (sp_id)(intptr_t)handle;
+static spx_id as_id(HANDLE handle) {
+    return (spx_id)(intptr_t)handle;
 }
 
 static void close_handle(HANDLE *handle) {
@@ -57,7 +57,7 @@ static void close_ends(stream_ends ends[STREAM_COUNT]) {
 
 static int fail(int *os_error, DWORD error) {
     *os_error = (int)error;
-    return SP_ERROR;
+    return SPX_ERROR;
 }
 
 static SECURITY_ATTRIBUTES inheritable(void) {
@@ -318,9 +318,9 @@ static DWORD open_inherited(int stream, stream_ends *ends) {
 
 static DWORD open_stream(int stream, int wiring, stream_ends *ends) {
     switch (wiring) {
-    case SP_PIPE: return stream == SP_STDIN ? open_input_pipe(ends) : open_output_pipe(ends);
-    case SP_NULL: return open_nowhere(ends);
-    case SP_INHERIT: return open_inherited(stream, ends);
+    case SPX_PIPE: return stream == SPX_STDIN ? open_input_pipe(ends) : open_output_pipe(ends);
+    case SPX_NULL: return open_nowhere(ends);
+    case SPX_INHERIT: return open_inherited(stream, ends);
     case MERGED_INTO_STDOUT: return 0;
     default: return ERROR_INVALID_PARAMETER;
     }
@@ -354,10 +354,10 @@ static DWORD init_setup(spawn_setup *setup, const int wirings[STREAM_COUNT], con
     memset(setup, 0, sizeof *setup);
     setup->info.StartupInfo.cb = sizeof setup->info;
     setup->info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    setup->info.StartupInfo.hStdInput = ends[SP_STDIN].child_end;
-    setup->info.StartupInfo.hStdOutput = ends[SP_STDOUT].child_end;
+    setup->info.StartupInfo.hStdInput = ends[SPX_STDIN].child_end;
+    setup->info.StartupInfo.hStdOutput = ends[SPX_STDOUT].child_end;
     setup->info.StartupInfo.hStdError =
-        wirings[SP_STDERR] == MERGED_INTO_STDOUT ? ends[SP_STDOUT].child_end : ends[SP_STDERR].child_end;
+        wirings[SPX_STDERR] == MERGED_INTO_STDOUT ? ends[SPX_STDOUT].child_end : ends[SPX_STDERR].child_end;
     inherit_once(setup, setup->info.StartupInfo.hStdInput);
     inherit_once(setup, setup->info.StartupInfo.hStdOutput);
     inherit_once(setup, setup->info.StartupInfo.hStdError);
@@ -415,7 +415,7 @@ static DWORD convert_strings(spawn_strings *strings, const char *program, const 
 
 static DWORD create_process(const spawn_strings *strings, spawn_setup *setup, int flags, PROCESS_INFORMATION *process) {
     DWORD creation = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
-    if (!(flags & SP_SHOW_CONSOLE)) creation |= CREATE_NO_WINDOW;
+    if (!(flags & SPX_SHOW_CONSOLE)) creation |= CREATE_NO_WINDOW;
     if (!CreateProcessW(strings->program, strings->command_line, NULL, NULL, TRUE, creation, strings->environment,
                         strings->cwd, &setup->info.StartupInfo, process))
         return GetLastError();
@@ -423,18 +423,18 @@ static DWORD create_process(const spawn_strings *strings, spawn_setup *setup, in
 }
 
 /* Hands the caller's ends of the Streams over to the caller. */
-static void hand_over_streams(stream_ends ends[STREAM_COUNT], sp_id streams[STREAM_COUNT]) {
+static void hand_over_streams(stream_ends ends[STREAM_COUNT], spx_id streams[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        streams[stream] = ends[stream].image_end == NO_HANDLE ? SP_NO_STREAM : as_id(ends[stream].image_end);
+        streams[stream] = ends[stream].image_end == NO_HANDLE ? SPX_NO_STREAM : as_id(ends[stream].image_end);
         ends[stream].image_end = NO_HANDLE;
     }
 }
 
-int sp_spawn(const char *program, const char *const argv[], const char *const envp[],
+int spx_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, sp_id *process, sp_id streams[3], int *os_error) {
+             int flags, spx_id *process, spx_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
-                                       flags & SP_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
+                                       flags & SPX_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}};
     spawn_strings strings;
     spawn_setup setup;
@@ -456,7 +456,7 @@ int sp_spawn(const char *program, const char *const argv[], const char *const en
     *process = as_id(created.hProcess);
     hand_over_streams(ends, streams);
     close_ends(ends);
-    return SP_OK;
+    return SPX_OK;
 }
 
 /* --- reading and writing ----------------------------------------------- */
@@ -465,35 +465,35 @@ static int is_end_of_pipe(DWORD os_error) {
     return os_error == ERROR_BROKEN_PIPE || os_error == ERROR_HANDLE_EOF;
 }
 
-int sp_read(sp_id stream, void *bytes, int capacity, int *os_error) {
+int spx_read(spx_id stream, void *bytes, int capacity, int *os_error) {
     HANDLE pipe = as_handle(stream);
     DWORD available = 0, count = 0;
-    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
+    if (stream == SPX_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
     if (!PeekNamedPipe(pipe, NULL, 0, NULL, &available, NULL))
-        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(os_error, GetLastError());
-    if (available == 0) return SP_WOULD_BLOCK;
+        return is_end_of_pipe(GetLastError()) ? SPX_EOF : fail(os_error, GetLastError());
+    if (available == 0) return SPX_WOULD_BLOCK;
     if (available > (DWORD)capacity) available = (DWORD)capacity;
     if (!ReadFile(pipe, bytes, available, &count, NULL))
-        return is_end_of_pipe(GetLastError()) ? SP_EOF : fail(os_error, GetLastError());
+        return is_end_of_pipe(GetLastError()) ? SPX_EOF : fail(os_error, GetLastError());
     return (int)count;
 }
 
-int sp_write_state_size(void) {
+int spx_write_state_size(void) {
     return (int)sizeof(write_state);
 }
 
-/* Answers SP_OK once no write is in flight, SP_WOULD_BLOCK while one is, SP_ERROR if it failed. */
+/* Answers SPX_OK once no write is in flight, SPX_WOULD_BLOCK while one is, SPX_ERROR if it failed. */
 static int settle_write_in_flight(HANDLE pipe, write_state *state, int *os_error) {
     DWORD written;
-    if (!state->in_flight) return SP_OK;
+    if (!state->in_flight) return SPX_OK;
     if (!GetOverlappedResult(pipe, &state->overlapped, &written, FALSE)) {
         DWORD error = GetLastError();
-        if (error == ERROR_IO_INCOMPLETE) return SP_WOULD_BLOCK;
+        if (error == ERROR_IO_INCOMPLETE) return SPX_WOULD_BLOCK;
         state->in_flight = 0;
         return fail(os_error, error);
     }
     state->in_flight = 0;
-    return SP_OK;
+    return SPX_OK;
 }
 
 /* The caller's bytes may move or vanish once this call returns, so the write works on a copy. */
@@ -507,13 +507,13 @@ static int start_write(HANDLE pipe, write_state *state, const void *bytes, DWORD
     return (int)count; /* accepted: the operating system delivers them from the copy */
 }
 
-int sp_write(sp_id stream, void *write_state_memory, const void *bytes, int count, int *os_error) {
+int spx_write(spx_id stream, void *write_state_memory, const void *bytes, int count, int *os_error) {
     HANDLE pipe = as_handle(stream);
     write_state *state = write_state_memory;
-    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
+    if (stream == SPX_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
     if (!state) return fail(os_error, ERROR_INVALID_PARAMETER);
     int settled = settle_write_in_flight(pipe, state, os_error);
-    if (settled != SP_OK) return settled;
+    if (settled != SPX_OK) return settled;
     if (count <= 0) return 0;
     if (count > STDIN_PIPE_BUFFER_SIZE) count = STDIN_PIPE_BUFFER_SIZE;
     return start_write(pipe, state, bytes, (DWORD)count, os_error);
@@ -527,32 +527,32 @@ static void drop_write_in_flight(HANDLE pipe, write_state *state) {
     state->in_flight = 0;
 }
 
-int sp_close(sp_id stream, void *write_state_memory, int force, int *os_error) {
+int spx_close(spx_id stream, void *write_state_memory, int force, int *os_error) {
     HANDLE pipe = as_handle(stream);
     write_state *state = write_state_memory;
     int ignored_error;
-    if (stream == SP_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
-    if (state && settle_write_in_flight(pipe, state, &ignored_error) == SP_WOULD_BLOCK) {
-        if (!force) return SP_WOULD_BLOCK;
+    if (stream == SPX_NO_STREAM) return fail(os_error, ERROR_INVALID_HANDLE);
+    if (state && settle_write_in_flight(pipe, state, &ignored_error) == SPX_WOULD_BLOCK) {
+        if (!force) return SPX_WOULD_BLOCK;
         drop_write_in_flight(pipe, state);
     }
-    return CloseHandle(pipe) ? SP_OK : fail(os_error, GetLastError());
+    return CloseHandle(pipe) ? SPX_OK : fail(os_error, GetLastError());
 }
 
 /* --- exit and stopping ------------------------------------------------- */
 
-int sp_poll_exit(sp_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
+int spx_poll_exit(spx_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
     DWORD code;
     DWORD state = WaitForSingleObject(as_handle(process), 0);
     if (state == WAIT_TIMEOUT) {
         *exited = 0;
-        return SP_OK;
+        return SPX_OK;
     }
     if (state != WAIT_OBJECT_0 || !GetExitCodeProcess(as_handle(process), &code)) return fail(os_error, GetLastError());
     *exited = 1;
     *exit_code = (int)code;
     *term_signal = 0; /* Windows has no signals */
-    return SP_OK;
+    return SPX_OK;
 }
 
 static int has_ended(HANDLE process) {
@@ -560,31 +560,31 @@ static int has_ended(HANDLE process) {
 }
 
 /* Windows cannot ask a process without a window to stop: terminating is always forced. */
-int sp_kill(sp_id process, int *os_error) {
-    if (TerminateProcess(as_handle(process), FORCED_EXIT_CODE)) return SP_OK;
+int spx_kill(spx_id process, int *os_error) {
+    if (TerminateProcess(as_handle(process), FORCED_EXIT_CODE)) return SPX_OK;
     DWORD error = GetLastError();
-    return has_ended(as_handle(process)) ? SP_OK : fail(os_error, error); /* it may have ended by itself */
+    return has_ended(as_handle(process)) ? SPX_OK : fail(os_error, error); /* it may have ended by itself */
 }
 
-int sp_terminate(sp_id process, int *os_error) {
-    return sp_kill(process, os_error);
+int spx_terminate(spx_id process, int *os_error) {
+    return spx_kill(process, os_error);
 }
 
-int sp_signal(sp_id process, int signal_number, int *os_error) {
+int spx_signal(spx_id process, int signal_number, int *os_error) {
     (void)process;
     (void)signal_number;
     return fail(os_error, ERROR_NOT_SUPPORTED);
 }
 
-long sp_pid(sp_id process) {
+long spx_pid(spx_id process) {
     return (long)GetProcessId(as_handle(process));
 }
 
-void sp_release(sp_id process) {
+void spx_release(spx_id process) {
     CloseHandle(as_handle(process));
 }
 
-int sp_error_message(int os_error, char *message, int capacity) {
+int spx_error_message(int os_error, char *message, int capacity) {
     wchar_t wide[512];
     DWORD length = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, (DWORD)os_error, 0,
                                   wide, sizeof wide / sizeof *wide, NULL);
@@ -592,5 +592,5 @@ int sp_error_message(int os_error, char *message, int capacity) {
     wide[length] = L'\0';
     if (length == 0 || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, message, capacity, NULL, NULL))
         snprintf(message, (size_t)capacity, "Windows error %d", os_error);
-    return SP_OK;
+    return SPX_OK;
 }
