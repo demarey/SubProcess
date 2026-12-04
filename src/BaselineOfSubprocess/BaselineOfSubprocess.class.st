@@ -29,6 +29,6 @@ BaselineOfSubprocess >> installLibrary [
 	[ (self class environment at: #SPXLibraryInstaller) current ensureInstalled ]
 		on: Error
 		do: [ :error |
-			self inform: 'Subprocess: could not download the C library (' , error messageText asString
-				, '). Build it or copy it next to the image, see the README.' ]
+			InformativeNotification signal: 'Subprocess: could not download the C library ('
+				, error messageText asString , '). Build it or copy it next to the image, see the README.' ]
 ]
