@@ -16,13 +16,13 @@ WinPlatform >> subprocessShellProgram [
 { #category : '*Subprocess' }
 WinPlatform >> subprocessMinimumSystem [
 
-	^ SPSystemVersion named: 'Windows' version: '10.0'
+	^ SPXSystemVersion named: 'Windows' version: '10.0'
 ]
 
 { #category : '*Subprocess' }
 WinPlatform >> subprocessSystemVersion [
 
-	^ [ SPSystemVersion named: 'Windows' version: self version ]
+	^ [ SPXSystemVersion named: 'Windows' version: self version ]
 		  on: Error
 		  do: [ :error | nil ]
 ]

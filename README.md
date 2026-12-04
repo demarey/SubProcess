@@ -16,16 +16,16 @@ design are recorded in [docs/adr](docs/adr).
 
 ```smalltalk
 "Run to the end and get everything back"
-result := ((SPCommand program: 'git') arguments: #('status' '--short')) run.
+result := ((SPXCommand program: 'git') arguments: #('status' '--short')) run.
 result isSuccess.
 result stdoutString.
 
 "Signal an error on a non-zero exit, or when it takes too long"
-(SPCommand program: 'make') runChecked.
-(SPCommand program: 'make') runWithTimeout: 30 seconds.
+(SPXCommand program: 'make') runChecked.
+(SPXCommand program: 'make') runWithTimeout: 30 seconds.
 
 "Talk to a running child"
-child := (SPCommand program: 'sort') spawn.
+child := (SPXCommand program: 'sort') spawn.
 child stdin nextPutAllText: 'b
 a
 '; close.
@@ -35,17 +35,17 @@ b
 child waitForExit.           "exit code 0"
 
 "Or be called back"
-child := ((SPCommand program: 'ping') arguments: #('-c' '3' 'pharo.org')) spawn.
+child := ((SPXCommand program: 'ping') arguments: #('-c' '3' 'pharo.org')) spawn.
 child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
 child onExit: [ :status | Transcript show: status printString; cr ].
 ```
 
-A `SPCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
-`withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:` (with `SPStreamWiring pipe`, `inherit` or
-`null`), `mergeStderr` and `showConsole` each answer a changed copy. `SPCommand shellCommand: 'ls | wc -l'`
+A `SPXCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
+`withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:` (with `SPXStreamWiring pipe`, `inherit` or
+`null`), `mergeStderr` and `showConsole` each answer a changed copy. `SPXCommand shellCommand: 'ls | wc -l'`
 runs a command line through `/bin/sh` or `cmd.exe`; such a command is not portable.
 
-A `SPChildProcess` can be stopped with `terminate` (graceful on macOS and Linux, forced on Windows),
+A `SPXChildProcess` can be stopped with `terminate` (graceful on macOS and Linux, forced on Windows),
 `kill`, or `signal:` (not on Windows), and given up without stopping it with `release`.
 
 Things to know:
@@ -54,7 +54,7 @@ Things to know:
 - Output is collected in the image as soon as the child writes it, without limit: a child that writes a
   lot and is never read uses memory.
 - Children that are still running when the image is saved cannot be reached after it is restarted; using
-  them signals `SPInvalidHandle`.
+  them signals `SPXInvalidHandle`.
 - On Windows a child ends with an exit code only, never with a signal, and `.bat` / `.cmd` files must be
   run through `shellCommand:`.
 

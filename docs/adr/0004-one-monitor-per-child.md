@@ -7,7 +7,7 @@ We tried the alternative where only the Poller's Pharo Process changes a child a
 ## Consequences
 
 - A low-priority Pharo Process preempted inside a child's monitor delays the Poller, and so every other child, until it runs again: Pharo's mutexes have no priority inheritance. We accept this; critical sections are short and never wait on the Shim.
-- Waiting on a monitor that is entered twice would keep it taken. `SPMonitor` signals an error in that case.
+- Waiting on a monitor that is entered twice would keep it taken. `SPXMonitor` signals an error in that case.
 - Because the Poller is not the only one who can act on a child, an error in it is less grave, but it still must not stop the other children: a child whose servicing fails is given up.
 
 ## Considered options

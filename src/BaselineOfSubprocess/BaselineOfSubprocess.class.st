@@ -26,7 +26,7 @@ BaselineOfSubprocess >> baseline: spec [
 BaselineOfSubprocess >> installLibrary [
 	"Fetch the C library unless it is already next to the image. Loading must not fail for want of a network: the library can also be built or copied by hand, see the README."
 
-	[ (self class environment at: #SPLibraryInstaller) current ensureInstalled ]
+	[ (self class environment at: #SPXLibraryInstaller) current ensureInstalled ]
 		on: Error
 		do: [ :error |
 			self inform: 'Subprocess: could not download the C library (' , error messageText asString

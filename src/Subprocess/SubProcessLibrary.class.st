@@ -1,9 +1,9 @@
 "
-I am the process backend the image really uses: I call the Shim, the C library `subprocess_shim` that performs the operating-system calls. I am the only class that knows its functions (see c/include/subprocess_shim.h); everybody else talks to me in terms of Commands, identifiers, bytes and Exit Statuses, through the messages of my protocol 'process backend'. SPFakeBackend understands the same messages for the tests.
+I am the process backend the image really uses: I call the Shim, the C library `subprocess_shim` that performs the operating-system calls. I am the only class that knows its functions (see c/include/subprocess_shim.h); everybody else talks to me in terms of Commands, identifiers, bytes and Exit Statuses, through the messages of my protocol 'process backend'. SPXFakeBackend understands the same messages for the tests.
 
 None of my calls ever waits, so calling me never freezes the image.
 
-The C library is stateless: it keeps nothing between two calls. Spawning answers the identifiers of the process and of its piped Streams; their owners — SPChildProcess, SPChildInput, SPChildOutput — hold them and pass them back to me.
+The C library is stateless: it keeps nothing between two calls. Spawning answers the identifiers of the process and of its piped Streams; their owners — SPXChildProcess, SPXChildInput, SPXChildOutput — hold them and pass them back to me.
 
 I keep only what belongs to no single owner: the processes that were released while still running, which I collect once they have ended, and the memory the C library needs between two writes to a stdin (on Windows; none elsewhere), which is an FFI matter the rest of the code never sees.
 
@@ -71,7 +71,7 @@ SubProcessLibrary >> ensureAbiVersion: anInteger [
 	| found |
 	found := self sp_abi_version.
 	found = anInteger ifFalse: [
-		SPLibraryVersionMismatch signal:
+		SPXLibraryVersionMismatch signal:
 			'Expected version ' , anInteger printString , ' of the subprocess shim, found version ' , found printString ]
 ]
 
@@ -94,7 +94,7 @@ SubProcessLibrary >> giveUpIfEnded: aProcessId [
 	"Answer whether the process is gone. One that cannot be polled is gone as well."
 
 	| ended |
-	ended := [ (self pollExitOf: aProcessId) isNotNil ] on: SPError do: [ :error | true ].
+	ended := [ (self pollExitOf: aProcessId) isNotNil ] on: SPXError do: [ :error | true ].
 	ended ifTrue: [ self sp_release: aProcessId ].
 	^ ended
 ]
@@ -168,8 +168,8 @@ SubProcessLibrary >> pollExitOf: aProcessId [
 			 osError: self osError).
 	(self intIn: exited) = 0 ifTrue: [ ^ nil ].
 	^ (self intIn: terminationSignal) = 0
-		  ifTrue: [ SPExitStatus exitCode: (self intIn: exitCode) ]
-		  ifFalse: [ SPExitStatus terminationSignal: (self intIn: terminationSignal) ]
+		  ifTrue: [ SPXExitStatus exitCode: (self intIn: exitCode) ]
+		  ifFalse: [ SPXExitStatus terminationSignal: (self intIn: terminationSignal) ]
 ]
 
 { #category : 'private' }
@@ -290,7 +290,7 @@ SubProcessLibrary >> spawn: aCommand environment: anEnvironment [
 	^ self exclusively: [
 		| arguments processHolder streamsHolder outcome streamIds |
 		self collectReleased.
-		arguments := SPSpawnArguments command: aCommand environment: anEnvironment.
+		arguments := SPXSpawnArguments command: aCommand environment: anEnvironment.
 		processHolder := self newIdHolder: 1.
 		streamsHolder := self newIdHolder: 3.
 		outcome := [
@@ -306,10 +306,10 @@ SubProcessLibrary >> spawn: aCommand environment: anEnvironment [
 			           process: processHolder
 			           streams: streamsHolder
 			           osError: self osError ] ensure: [ arguments free ].
-		outcome = self success ifFalse: [ SPSpawnFailed signal: aCommand program , ': ' , self lastErrorMessage ].
+		outcome = self success ifFalse: [ SPXSpawnFailed signal: aCommand program , ': ' , self lastErrorMessage ].
 		streamIds := (0 to: 2) collect: [ :each | self idOrNil: (streamsHolder int64AtOffset: each * self sizeOfId) ].
 		streamIds first ifNotNil: [ :stdinId | self allocateWriteStateFor: stdinId ].
-		^ SPChildIdentifiers
+		^ SPXChildIdentifiers
 			  process: (processHolder int64AtOffset: 0)
 			  stdin: streamIds first
 			  stdout: streamIds second
@@ -319,7 +319,7 @@ SubProcessLibrary >> spawn: aCommand environment: anEnvironment [
 { #category : 'private' }
 SubProcessLibrary >> succeed: anOutcome [
 
-	anOutcome = self success ifFalse: [ SPError signal: self lastErrorMessage ]
+	anOutcome = self success ifFalse: [ SPXError signal: self lastErrorMessage ]
 ]
 
 { #category : 'private - constants' }
@@ -445,7 +445,7 @@ SubProcessLibrary >> read: aStreamId [
 		count > 0 ifTrue: [ ^ self readBuffer copyFrom: 1 to: count ].
 		count = self wouldBlock ifTrue: [ ^ #[  ] ].
 		count = self endOfStream ifTrue: [ ^ nil ].
-		^ SPError signal: self lastErrorMessage ]
+		^ SPXError signal: self lastErrorMessage ]
 ]
 
 { #category : 'process backend' }
@@ -493,7 +493,7 @@ SubProcessLibrary >> write: bytes startingAt: anIndex to: aStreamId [
 			         osError: self osError.
 		count >= 0 ifTrue: [ ^ count ].
 		count = self wouldBlock ifTrue: [ ^ 0 ].
-		^ SPBrokenPipe signal: self lastErrorMessage ]
+		^ SPXBrokenPipe signal: self lastErrorMessage ]
 ]
 
 { #category : 'private' }
@@ -545,6 +545,6 @@ SubProcessLibrary >> ensureLoaded [
 	[ self sp_abi_version ]
 		on: Error
 		do: [ :error |
-			SPUnsupportedSystem signalIfUnsupported: OSPlatform current.
+			SPXUnsupportedSystem signalIfUnsupported: OSPlatform current.
 			error pass ]
 ]

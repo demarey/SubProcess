@@ -29,13 +29,13 @@ Each package groups its classes in tags:
 
 | Package | Tag | What is in it |
 |---|---|---|
-| `Subprocess` | Commands | what you describe and what you get back: `SPCommand`, the Stream Wirings, `SPResult`, `SPExitStatus` |
-| | Children | a running child and its Streams: `SPChildProcess`, `SPChildInput`, `SPChildOutput`, text reading, sinks, the callback queue |
-| | Servicing | what keeps children up to date: `SPSpawner`, `SPPoller`, `SPMonitor` |
+| `Subprocess` | Commands | what you describe and what you get back: `SPXCommand`, the Stream Wirings, `SPXResult`, `SPXExitStatus` |
+| | Children | a running child and its Streams: `SPXChildProcess`, `SPXChildInput`, `SPXChildOutput`, text reading, sinks, the callback queue |
+| | Servicing | what keeps children up to date: `SPXSpawner`, `SPXPoller`, `SPXMonitor` |
 | | Backend | the binding to the C library: `SubProcessLibrary`, its spawn arguments, its installer, system versions |
-| | Errors | `SPError` and its subclasses |
+| | Errors | `SPXError` and its subclasses |
 | `Subprocess-Tests` | Tests | the test classes |
-| | Fakes | what tests use in place of the real thing: `SPFakeBackend`, `SPFakeChild`, `SPFakeStream`, `SPFakePlatform`, `SPSteppedPoller` |
+| | Fakes | what tests use in place of the real thing: `SPXFakeBackend`, `SPXFakeChild`, `SPXFakeStream`, `SPXFakePlatform`, `SPXSteppedPoller` |
 
 The extensions of the platform classes (`OSPlatform` and its subclasses) have no tag.
 
@@ -89,12 +89,12 @@ runner; start Pharo with `SP_TEST_HELPER` set to include the end-to-end tests.
 
 | Test class | Tests | Needs the library |
 |---|---|---|
-| `SPExitStatusTest`, `SPResultTest`, `SPCommandTest` | the value objects | no |
-| `SPChildProcessTest` | a Child Process against a fake backend, stepped by hand | no |
-| `SPRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake backend | no |
-| `SPPollerTest` | the Poller running by itself, against a fake backend | no |
-| `SPLibraryInstallerTest` | download names and locations, in a memory file system | no |
-| `SPShimIntegrationTest` | real children through the real library | yes |
+| `SPXExitStatusTest`, `SPXResultTest`, `SPXCommandTest` | the value objects | no |
+| `SPXChildProcessTest` | a Child Process against a fake backend, stepped by hand | no |
+| `SPXRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake backend | no |
+| `SPXPollerTest` | the Poller running by itself, against a fake backend | no |
+| `SPXLibraryInstallerTest` | download names and locations, in a memory file system | no |
+| `SPXShimIntegrationTest` | real children through the real library | yes |
 
 ## How we work
 
@@ -106,12 +106,12 @@ production code without a test that needed it, in C as in Pharo.
 - *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
   through that interface. Static functions are never tested directly.
 - *Pharo, without a child:* the twelve process backend messages (listed in [how it works](how-it-works.md)).
-  `SPFakeBackend` spawns `SPFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
-  `acceptAtMost:`, `breakStdin`, `postponeClosingStdin:` — and `SPSteppedPoller` only moves when the
+  `SPXFakeBackend` spawns `SPXFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
+  `acceptAtMost:`, `breakStdin`, `postponeClosingStdin:` — and `SPXSteppedPoller` only moves when the
   test sends `tick`. This makes every interleaving reproducible: partial writes, output after exit,
   a close that must be retried. The fake is strict: it signals an error when a child is asked for
   its exit twice, signalled after its exit, or when a stream is used after it was closed.
-- *Pharo, end to end:* `SPCommand` and `SPChildProcess` against the real library.
+- *Pharo, end to end:* `SPXCommand` and `SPXChildProcess` against the real library.
 
 A new behaviour usually gets a C test, a fake backend test for the Pharo logic, and one end-to-end test
 that the two fit together.
@@ -155,7 +155,7 @@ Add a mode when a test needs a child behaviour that none of these gives.
    crashing in it.
 6. Bind it in `SubProcessLibrary`: one `sp_...` method holding the `ffiCall:`, and a process backend message that turns
    outcomes into objects and errors. Identifiers are `int64` in the signatures. Add the same message
-   to `SPFakeBackend`.
+   to `SPXFakeBackend`.
 
 Rules the backends follow:
 
@@ -167,8 +167,8 @@ Rules the backends follow:
 
 And the rules the caller follows. Each has one owner in Pharo, and the fake backend checks them:
 
-- **Never poll or signal a process whose exit was reported** — `SPChildProcess`.
-- **Close each stream once** — `SPChildInput` and `SPChildOutput`, each for its own.
+- **Never poll or signal a process whose exit was reported** — `SPXChildProcess`.
+- **Close each stream once** — `SPXChildInput` and `SPXChildOutput`, each for its own.
 - **Keep polling released processes** until they have ended — `SubProcessLibrary`.
 
 ## Releasing
@@ -204,7 +204,7 @@ Expect the first CI run to find problems in the last four.
   which one.
 - **`External module not found`** or **`Could not find symbol`.** The library is not next to the
   image, or was built for another processor than the VM (`file` on both tells).
-- **`SPUnsupportedSystem`.** The library could not be loaded and the system is below the minimum its
+- **`SPXUnsupportedSystem`.** The library could not be loaded and the system is below the minimum its
   platform class answers in `subprocessMinimumSystem`. Raise those minimums when the C code starts
   using a newer system function, or when the released binaries are built on a newer system.
 - **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SubProcessLibrary` still matches

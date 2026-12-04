@@ -16,7 +16,7 @@ OSPlatform >> subprocessShellProgram [
 
 { #category : '*Subprocess' }
 OSPlatform >> subprocessMinimumSystem [
-	"The oldest system of my kind that the Shim supports, as an SPSystemVersion; nil if it supports none"
+	"The oldest system of my kind that the Shim supports, as an SPXSystemVersion; nil if it supports none"
 
 	^ nil
 ]

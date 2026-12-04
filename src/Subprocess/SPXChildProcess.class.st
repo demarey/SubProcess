@@ -1,0 +1,319 @@
+"
+I am a Child Process: an operating-system process spawned from a Command, running or finished.
+
+	child := (SPXCommand program: 'sort') spawn.
+	child stdin nextPutAllText: 'b
+a
+'; close.
+	child stdout text upToEnd.
+	child waitForExit.
+
+Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. One monitor guards everything about me, my Streams included: I create it and share it with them. Instead of reading my output, callbacks can be given with #onStdout:, #onStderr: and #onExit:.
+
+Once I have ended and all my output was collected, the image detaches from me by itself. #release detaches from me while I am still running, without stopping me.
+"
+Class {
+	#name : 'SPXChildProcess',
+	#superclass : 'Object',
+	#instVars : [
+		'backend',
+		'process',
+		'pid',
+		'exitStatus',
+		'stdin',
+		'stdout',
+		'stderr',
+		'monitor',
+		'deliveries',
+		'exitCallbacks',
+		'finished',
+		'failure'
+	],
+	#category : 'Subprocess-Children',
+	#package : 'Subprocess',
+	#tag : 'Children'
+}
+
+{ #category : 'servicing' }
+SPXChildProcess >> abandon [
+	"My identifiers are no longer valid: forget them without touching the Shim"
+
+	monitor critical: [
+		stdin abandon.
+		stdout abandon.
+		stderr abandon.
+		self detach ]
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> exitStatus [
+	"nil while I am running"
+
+	^ exitStatus
+]
+
+{ #category : 'private' }
+SPXChildProcess >> finish [
+	"I have ended and everything I wrote was collected: nothing is left to ask of the Shim"
+
+	finished := true.
+	self closeStreams.
+	backend forget: process.
+	self detach.
+	exitCallbacks do: [ :each | self scheduleExitCallback: each ]
+]
+
+{ #category : 'initialization' }
+SPXChildProcess >> initialize [
+
+	super initialize.
+	monitor := SPXMonitor new.
+	deliveries := SPXDeliveryQueue new.
+	exitCallbacks := OrderedCollection new.
+	finished := false
+]
+
+{ #category : 'testing' }
+SPXChildProcess >> isAttached [
+	"Whether the image can still observe and reach me"
+
+	^ process isNotNil
+]
+
+{ #category : 'private' }
+SPXChildProcess >> isComplete [
+	"Whether I have ended and nothing of mine is left to transfer"
+
+	^ self isRunning not and: [ stdin hasWork not and: [ stdout isEnded and: [ stderr isEnded ] ] ]
+]
+
+{ #category : 'testing' }
+SPXChildProcess >> isRunning [
+	"As far as the image knows"
+
+	^ exitStatus isNil
+]
+
+{ #category : 'stopping' }
+SPXChildProcess >> kill [
+	"Force me to stop. Does nothing if I have ended."
+
+	self stopWith: [ :attached | backend kill: attached ]
+]
+
+{ #category : 'servicing' }
+SPXChildProcess >> needsService [
+	"Whether the Poller still has something to do for me"
+
+	^ self isAttached
+]
+
+{ #category : 'private' }
+SPXChildProcess >> observeExit [
+	"The Shim reports an exit once: never ask again after it did"
+
+	self isRunning ifFalse: [ ^ false ].
+	exitStatus := backend exitStatusOf: process.
+	^ exitStatus isNotNil
+]
+
+{ #category : 'callbacks' }
+SPXChildProcess >> onExit: aBlock [
+	"Evaluate aBlock with my Exit Status once I have ended and all my output was delivered"
+
+	monitor critical: [
+		exitCallbacks add: aBlock.
+		finished ifTrue: [ self scheduleExitCallback: aBlock ] ]
+]
+
+{ #category : 'callbacks' }
+SPXChildProcess >> onStderr: aBlock [
+	"Evaluate aBlock with the bytes I write to stderr, as they arrive. They can then no longer be read from #stderr."
+
+	stderr deliverTo: aBlock through: deliveries
+]
+
+{ #category : 'callbacks' }
+SPXChildProcess >> onStdout: aBlock [
+	"Evaluate aBlock with the bytes I write to stdout, as they arrive. They can then no longer be read from #stdout."
+
+	stdout deliverTo: aBlock through: deliveries
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> pid [
+
+	^ pid
+]
+
+{ #category : 'stopping' }
+SPXChildProcess >> release [
+	"Give me up: the image detaches from me, but I am not stopped"
+
+	monitor critical: [
+		self isAttached ifTrue: [
+			self closeStreams.
+			self giveUpProcess.
+			self detach ] ]
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> result [
+	"My Exit Status and everything I wrote. Suspends the active Pharo Process until I have ended."
+
+	| status |
+	status := self waitForExit.
+	^ SPXResult exitStatus: status stdout: stdout upToEnd stderr: stderr upToEnd
+]
+
+{ #category : 'private' }
+SPXChildProcess >> scheduleExitCallback: aBlock [
+
+	deliveries schedule: [ aBlock value: exitStatus ]
+]
+
+{ #category : 'servicing' }
+SPXChildProcess >> service [
+	"Sent by the Poller: bring me up to date with the operating system. Answer whether anything happened."
+
+	^ monitor critical: [
+		  | progressed |
+		  progressed := self isAttached and: [ self transfer ].
+		  progressed ifTrue: [ monitor signalAll ].
+		  (self isAttached and: [ self isComplete ]) ifTrue: [ self finish ].
+		  progressed ]
+]
+
+{ #category : 'stopping' }
+SPXChildProcess >> signal: aSignalNumber [
+	"Send me an operating-system signal. Not on Windows. Does nothing if I have ended."
+
+	self stopWith: [ :attached | backend signal: aSignalNumber to: attached ]
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> stderr [
+	"What I write to stderr, as an SPXChildOutput"
+
+	^ stderr
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> stdin [
+	"What I read from stdin, as an SPXChildInput"
+
+	^ stdin
+]
+
+{ #category : 'accessing' }
+SPXChildProcess >> stdout [
+	"What I write to stdout, as an SPXChildOutput"
+
+	^ stdout
+]
+
+{ #category : 'private' }
+SPXChildProcess >> stopWith: aBlock [
+	"Once my exit was reported, my process identifier may belong to another process: it is not used any more"
+
+	monitor critical: [ self isRunning ifTrue: [ aBlock value: self attachedProcess ] ]
+]
+
+{ #category : 'stopping' }
+SPXChildProcess >> terminate [
+	"Ask me to stop: graceful on macOS and Linux, forced on Windows. Does nothing if I have ended."
+
+	self stopWith: [ :attached | backend terminate: attached ]
+]
+
+{ #category : 'private' }
+SPXChildProcess >> transfer [
+	"Answer whether anything happened"
+
+	| exited flushed collectedStdout collectedStderr |
+	exited := self observeExit.
+	flushed := stdin flushTo: backend.
+	collectedStdout := stdout collectFrom: backend.
+	collectedStderr := stderr collectFrom: backend.
+	^ exited or: [ flushed or: [ collectedStdout or: [ collectedStderr ] ] ]
+]
+
+{ #category : 'waiting' }
+SPXChildProcess >> waitForExit [
+	"Suspend the active Pharo Process until I have ended. Answer my Exit Status."
+
+	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] ].
+	^ exitStatus ifNil: [ self attachedProcess ]
+]
+
+{ #category : 'waiting' }
+SPXChildProcess >> waitForExitFor: aDuration [
+	"Like #waitForExit, but give up after aDuration and answer nil. I keep running."
+
+	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] upTo: aDuration ].
+	self isRunning ifTrue: [ self attachedProcess ].
+	^ exitStatus
+]
+
+{ #category : 'private' }
+SPXChildProcess >> attachedProcess [
+
+	^ process ifNil: [ SPXInvalidHandle signal: self detachedDescription ]
+]
+
+{ #category : 'private' }
+SPXChildProcess >> closeStreams [
+
+	stdin releaseFrom: backend.
+	stdout releaseFrom: backend.
+	stderr releaseFrom: backend
+]
+
+{ #category : 'private' }
+SPXChildProcess >> detach [
+
+	process := nil.
+	monitor signalAll
+]
+
+{ #category : 'instance creation' }
+SPXChildProcess class >> identifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller [
+
+	^ self new setIdentifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller
+]
+
+{ #category : 'initialization' }
+SPXChildProcess >> setIdentifiers: someChildIdentifiers backend: aProcessBackend poller: aPoller [
+
+	backend := aProcessBackend.
+	process := someChildIdentifiers process.
+	pid := backend pidOf: process.
+	stdin := SPXChildInput stream: someChildIdentifiers stdin poller: aPoller monitor: monitor.
+	stdout := SPXChildOutput stream: someChildIdentifiers stdout monitor: monitor.
+	stderr := SPXChildOutput stream: someChildIdentifiers stderr monitor: monitor
+]
+
+{ #category : 'servicing' }
+SPXChildProcess >> abandonBecause: anError [
+	"Sent by the Poller: servicing me failed. My identifiers cannot be trusted any more: forget them, and remember why."
+
+	failure := anError messageText.
+	self abandon
+]
+
+{ #category : 'private' }
+SPXChildProcess >> detachedDescription [
+
+	^ failure
+		  ifNil: [ 'The child process is no longer attached to the image' ]
+		  ifNotNil: [ 'The child process was given up after an error: ' , failure ]
+]
+
+{ #category : 'private' }
+SPXChildProcess >> giveUpProcess [
+	"The Shim reports an exit once. If mine was reported, nobody may ask for it again; if not, somebody still has to, or I would stay a zombie."
+
+	self isRunning
+		ifTrue: [ backend release: process ]
+		ifFalse: [ backend forget: process ]
+]

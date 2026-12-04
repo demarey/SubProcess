@@ -3,7 +3,7 @@ Extension { #name : 'MacOSPlatform' }
 { #category : '*Subprocess' }
 MacOSPlatform >> subprocessMinimumSystem [
 
-	^ SPSystemVersion named: 'macOS' version: '10.15'
+	^ SPXSystemVersion named: 'macOS' version: '10.15'
 ]
 
 { #category : '*Subprocess' }
@@ -29,7 +29,7 @@ MacOSPlatform >> subprocessSystemVersion [
 		  length: length
 		  new: ExternalAddress null
 		  length: 0.
-	  SPSystemVersion named: 'macOS' version: (text first: (length uint64AtOffset: 0) - 1) asString ]
+	  SPXSystemVersion named: 'macOS' version: (text first: (length uint64AtOffset: 0) - 1) asString ]
 		  on: Error
 		  do: [ :error | nil ]
 ]

@@ -10,14 +10,14 @@ UnixPlatform >> subprocessGlibcVersion [
 UnixPlatform >> subprocessMinimumSystem [
 	"On Linux the Shim depends on the version of the C library, not of the kernel"
 
-	^ SPSystemVersion named: 'glibc' version: '2.29'
+	^ SPXSystemVersion named: 'glibc' version: '2.29'
 ]
 
 { #category : '*Subprocess' }
 UnixPlatform >> subprocessSystemVersion [
 	"nil where the C library is not glibc"
 
-	^ [ SPSystemVersion named: 'glibc' version: self subprocessGlibcVersion ]
+	^ [ SPXSystemVersion named: 'glibc' version: self subprocessGlibcVersion ]
 		  on: Error
 		  do: [ :error | nil ]
 ]

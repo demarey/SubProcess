@@ -32,7 +32,7 @@ for your platform — loading still succeeds and tells you so; build the library
 A library that is already next to the image is never replaced.
 
 The library needs macOS 10.15, Linux with glibc 2.29, or Windows 10, or later. On an older system
-it cannot be loaded, and the first spawn signals `SPUnsupportedSystem` with what is needed and what is
+it cannot be loaded, and the first spawn signals `SPXUnsupportedSystem` with what is needed and what is
 there, for example "it needs glibc 2.29 or later, this system has glibc 2.27".
 
 Load only the code without the tests with `load: 'core'`.
@@ -40,7 +40,7 @@ Load only the code without the tests with `load: 'core'`.
 ## Running a program to its end
 
 ```smalltalk
-result := ((SPCommand program: 'git') arguments: #( 'status' '--short' )) run.
+result := ((SPXCommand program: 'git') arguments: #( 'status' '--short' )) run.
 
 result isSuccess.          "true if the exit code is 0"
 result exitStatus.         "exit code 0"
@@ -54,14 +54,14 @@ result stdout.             "the same as a ByteArray"
 Two variants signal an error instead of leaving the check to you:
 
 ```smalltalk
-(SPCommand program: 'make') runChecked.                 "SPNonZeroExit unless it exits with 0"
-(SPCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPTimeout"
+(SPXCommand program: 'make') runChecked.                 "SPXNonZeroExit unless it exits with 0"
+(SPXCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPXTimeout"
 ```
 
-`SPNonZeroExit` carries the whole result (`error result stderrString`). `SPTimeout` carries what the
+`SPXNonZeroExit` carries the whole result (`error result stderrString`). `SPXTimeout` carries what the
 child had written until it was killed (`error stdout`, `error stderr`).
 
-A program that cannot be started at all — not found, not executable — signals `SPSpawnFailed`
+A program that cannot be started at all — not found, not executable — signals `SPXSpawnFailed`
 from any of these, with the reason given by the operating system.
 
 ## Describing what to run
@@ -69,7 +69,7 @@ from any of these, with the reason given by the operating system.
 A Command is immutable. Each message below answers a changed copy, so they chain:
 
 ```smalltalk
-command := ((SPCommand program: 'npm')
+command := ((SPXCommand program: 'npm')
 	arguments: #( 'run' 'build' ))
 	workingDirectory: '/my/project'.
 ```
@@ -89,18 +89,18 @@ command := ((SPCommand program: 'npm')
 
 **Stream wiring.** Each of the three Streams is connected to one of:
 
-- `SPStreamWiring pipe` (the default) — the image: you read or write it;
-- `SPStreamWiring inherit` — the image's own stream, typically the terminal Pharo was started from;
-- `SPStreamWiring null` — nowhere: reads end at once, writes are discarded.
+- `SPXStreamWiring pipe` (the default) — the image: you read or write it;
+- `SPXStreamWiring inherit` — the image's own stream, typically the terminal Pharo was started from;
+- `SPXStreamWiring null` — nowhere: reads end at once, writes are discarded.
 
 ```smalltalk
-quiet := (SPCommand program: 'make') stderr: SPStreamWiring null.
+quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null.
 ```
 
 **Shell commands.** To use pipes, redirections or wildcards, run a shell:
 
 ```smalltalk
-(SPCommand shellCommand: 'ls *.st | wc -l') run stdoutString.
+(SPXCommand shellCommand: 'ls *.st | wc -l') run stdoutString.
 ```
 
 This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /c` on Windows. The two shells have different
@@ -116,7 +116,7 @@ code page then changes too.
 `spawn` answers at once, while the child runs:
 
 ```smalltalk
-child := (SPCommand program: 'sort') spawn.
+child := (SPXCommand program: 'sort') spawn.
 
 child stdin nextPutAllText: 'pear
 apple
@@ -145,7 +145,7 @@ end. A character cut in two by a read is decoded once its second half arrives. B
 decoded never signal an error.
 
 ```smalltalk
-child := ((SPCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' )) spawn.
+child := ((SPXCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' )) spawn.
 [ (line := child stdout text nextLine) isNotNil ] whileTrue: [ Transcript show: line; cr ].
 ```
 
@@ -164,7 +164,7 @@ produce their output only after their input ended, so do not forget it.
 |---|---|
 | `waitForExit` | the Exit Status, once the child has ended |
 | `waitForExitFor: 5 seconds` | the Exit Status, or `nil` if it is still running; the child keeps running |
-| `result` | waits for the end, answers an `SPResult` like `run` does |
+| `result` | waits for the end, answers an `SPXResult` like `run` does |
 | `isRunning`, `exitStatus`, `pid` | the state right now, without waiting |
 
 An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended by a signal —
@@ -175,7 +175,7 @@ An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended b
 Instead of reading, you can be called as things happen:
 
 ```smalltalk
-child := (SPCommand program: 'make') spawn.
+child := (SPXCommand program: 'make') spawn.
 child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
 child onStderr: [ :bytes | Transcript show: bytes utf8Decoded ].
 child onExit: [ :status | Transcript show: 'done: ' , status printString; cr ].
@@ -203,21 +203,21 @@ Stopping a child that has already ended does nothing. Stopping does not wait: fo
 `waitForExit` if you need the child to be gone.
 
 After `release`, reading answers what was collected so far and then the end; waiting or stopping
-signals `SPInvalidHandle`. You rarely need it: a child that ends is cleaned up by itself.
+signals `SPXInvalidHandle`. You rarely need it: a child that ends is cleaned up by itself.
 
 ## Errors
 
-All are subclasses of `SPError`.
+All are subclasses of `SPXError`.
 
 | Error | When |
 |---|---|
-| `SPSpawnFailed` | the program could not be started |
-| `SPNonZeroExit` | `runChecked` and the exit code was not 0 |
-| `SPTimeout` | `runWithTimeout:` and the time was up |
-| `SPBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
-| `SPInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
-| `SPLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
-| `SPUnsupportedSystem` | the C library cannot be loaded and the operating system is older than it needs, or of another kind |
+| `SPXSpawnFailed` | the program could not be started |
+| `SPXNonZeroExit` | `runChecked` and the exit code was not 0 |
+| `SPXTimeout` | `runWithTimeout:` and the time was up |
+| `SPXBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
+| `SPXInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
+| `SPXLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
+| `SPXUnsupportedSystem` | the C library cannot be loaded and the operating system is older than it needs, or of another kind |
 
 ## Text and encodings
 
@@ -265,7 +265,7 @@ callbacks:
 
 **Output is kept until you read it.** Everything a child writes is collected in the image at once.
 That is why `run` can never deadlock, but a child that writes gigabytes you never read will use
-gigabytes. Read as you go, use a callback, or wire the Stream to `SPStreamWiring null`.
+gigabytes. Read as you go, use a callback, or wire the Stream to `SPXStreamWiring null`.
 
 **`upToEnd` can outlast the child.** A Stream ends when *every* process holding it has closed it. If
 your child starts a background process of its own that keeps stdout open, `upToEnd`, `result` and
@@ -276,7 +276,7 @@ no progress bars, output held back in large blocks. If you need lines as they ar
 the program's own option to flush or unbuffer.
 
 **Children do not survive in the image.** Save the image with a child running and start it again:
-the child may still be running, but the image can no longer reach it and answers `SPInvalidHandle`.
+the child may still be running, but the image can no longer reach it and answers `SPXInvalidHandle`.
 
 **Stopping a child does not stop its children.** `kill` on a shell leaves the programs the shell
 started running.

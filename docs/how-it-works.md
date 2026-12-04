@@ -26,10 +26,10 @@ then done in Pharo, with ordinary monitors, and suspends only the Pharo Process 
 ```
  Pharo image                                              operating system
 ┌──────────────────────────────────────────────┐
-│ SPCommand ──spawn──▶ SPSpawner                │
+│ SPXCommand ──spawn──▶ SPXSpawner              │
 │                        │ creates              │
 │                        ▼                      │
-│ your code ◀──wait── SPChildProcess ◀─service─ SPPoller (one Pharo Process)
+│ your code ◀──wait── SPXChildProcess ◀─service─ SPXPoller (one Pharo Process)
 │                        │  stdin / stdout / stderr          │
 │                        ▼                                   ▼
 │                     SubProcessLibrary  ── UFFI, same thread ──▶ subprocess_shim ──▶ pipes, child
@@ -71,8 +71,8 @@ the image, `SP_NO_STREAM` for the others — and every later call takes the numb
 its own error code into an `os_error` argument. On macOS and Linux the numbers are the pid and the
 file descriptors; on Windows they are handles.
 
-The image holds them, each in the object it belongs to: `SPChildProcess` holds the process
-identifier, `SPChildInput` and `SPChildOutput` each hold the identifier of their own stream. So the
+The image holds them, each in the object it belongs to: `SPXChildProcess` holds the process
+identifier, `SPXChildInput` and `SPXChildOutput` each hold the identifier of their own stream. So the
 image also carries three rules that nothing in C enforces any more
 (see [ADR 0003](adr/0003-stateless-shim.md)):
 
@@ -81,7 +81,7 @@ image also carries three rules that nothing in C enforces any more
 - **A stream is closed once**, and its number not used afterwards.
 - **A released process must still be polled** until it has ended, or it stays a zombie.
 
-Each rule has one owner. `SPChildProcess` already knows whether it has seen the exit, and asks or
+Each rule has one owner. `SPXChildProcess` already knows whether it has seen the exit, and asks or
 signals only before. A stream object closes its own identifier and forgets it in the same step.
 `SubProcessLibrary` keeps polling the processes that were released while running. The fake backend used in the
 unit tests signals an error when any of the three is broken, so every unit test checks them.
@@ -110,7 +110,7 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
 `sp_poll_exit` calls `waitpid(pid, WNOHANG)` on that one pid — never on `-1`, which would steal the
 exit status of processes spawned by other code in the VM. That call *reaps* the process: its status
 is delivered exactly once and its pid is free for reuse. The Shim does not remember that it happened;
-`SPChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
+`SPXChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
 
 A child released while still running would become a zombie when it ends, since nobody waits for it.
 `SubProcessLibrary` therefore keeps the process identifiers of released children and polls them on every later
@@ -156,9 +156,9 @@ and an Exit Status never has a terminating signal. A child is created without a 
 
 ### One call path
 
-`SPCommand>>spawn` asks an `SPSpawner`, which holds the three things spawning needs: a process
+`SPXCommand>>spawn` asks an `SPXSpawner`, which holds the three things spawning needs: a process
 backend (`SubProcessLibrary`), the Poller, and the environment variables of the image. The spawner
-asks the backend to spawn, builds an `SPChildProcess` from the identifiers it answers, and hands that to the Poller.
+asks the backend to spawn, builds an `SPXChildProcess` from the identifiers it answers, and hands that to the Poller.
 
 `SubProcessLibrary` is the only class that knows the C functions of the Shim. Everything else talks
 to "a process backend" through twelve messages, each taking the identifier it acts on:
@@ -176,7 +176,7 @@ to "a process backend" through twelve messages, each taking the identifier it ac
 | `forget:` a process | gives the identifier back, after its exit was reported |
 | `release:` a process | gives up one that may still run; the backend keeps polling it |
 
-That is the seam the unit tests use: `SPFakeBackend` answers the same messages with scripted children.
+That is the seam the unit tests use: `SPXFakeBackend` answers the same messages with scripted children.
 The identifiers are opaque to everything but the backend: integers from `SubProcessLibrary`, objects of its own
 from the fake.
 
@@ -197,7 +197,7 @@ while nothing does.
 
 That sleep only delays what a child does *by itself* — writing output, ending — because nothing tells
 the image about those. What the image asks of a child need not wait: spawning, writing to stdin and
-closing stdin wake the Poller (`SPPoller>>wake`), which ticks at once. The Poller sleeps on a
+closing stdin wake the Poller (`SPXPoller>>wake`), which ticks at once. The Poller sleeps on a
 semaphore with a timeout rather than on a plain delay, so that is also where a signal from the
 operating system could arrive one day (see [ADR 0001](adr/0001-polling-not-vm-semaphore.md)). It starts with the first child and ends when no child is left, so an image
 without Child Processes has no Poller running.
@@ -220,13 +220,13 @@ uses memory without limit.
           │  release, or image restart
           ▼
      ┌──────────────────────────┐
-     │ detached, status unknown │   waiting or stopping signals SPInvalidHandle
+     │ detached, status unknown │   waiting or stopping signals SPXInvalidHandle
      └──────────────────────────┘
 ```
 
 A child can end before its output does: bytes may still sit in the pipe, or a grandchild may still
 hold it open. So the Poller keeps servicing an ended child until both outputs have ended, and only
-then closes what is still open and gives the process identifier back. From then on the `SPChildProcess` is plain Pharo data — its Exit Status and
+then closes what is still open and gives the process identifier back. From then on the `SPXChildProcess` is plain Pharo data — its Exit Status and
 collected output stay readable.
 
 Because the Poller holds every attached child, a running child can never be garbage-collected. There
@@ -235,13 +235,13 @@ is no finalizer: the identifiers are given back when the child completes, or whe
 ### Waiting and callbacks
 
 Your code and the Poller are different Pharo Processes touching the same child, so its state is
-guarded. One monitor guards everything about a child: `SPChildProcess` creates it and shares it with
-its `SPChildInput` and its two `SPChildOutput`s. A tick of the Poller is one critical section;
+guarded. One monitor guards everything about a child: `SPXChildProcess` creates it and shares it with
+its `SPXChildInput` and its two `SPXChildOutput`s. A tick of the Poller is one critical section;
 `waitForExit`, `upToEnd` and `nextPutAll:` wait on the monitor and are woken when a tick changed
 something.
 
 A Pharo monitor gives itself up only one level when it waits. Waiting while it is entered twice would
-keep it taken, and the Poller could never service that child again. `SPMonitor` signals an error in
+keep it taken, and the Poller could never service that child again. `SPXMonitor` signals an error in
 that case, so such a mistake fails at once instead of hanging.
 
 The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
@@ -260,33 +260,33 @@ domain objects. The class comment of `SubProcessLibrary` records this.
 
 An error while servicing one child does not stop the Poller. That child is given up: the image
 detaches from it without touching the Shim again, and the reason is kept in the message of the
-`SPInvalidHandle` it signals from then on. The other children carry on.
+`SPXInvalidHandle` it signals from then on. The other children carry on.
 
 Callbacks (`onStdout:`, `onStderr:`, `onExit:`) do not run in the Poller. Each child has an
-`SPDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
+`SPXDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
 callback therefore delays neither the Poller nor other children, and one child's callbacks run in
 order: the exit callback is scheduled after the last output.
 
-Where collected bytes go is a strategy object: an `SPCollectingSink` keeps them for reading, an
-`SPCallbackSink` schedules the callback. That is why output given to a callback cannot be read too.
+Where collected bytes go is a strategy object: an `SPXCollectingSink` keeps them for reading, an
+`SPXCallbackSink` schedules the callback. That is why output given to a callback cannot be read too.
 
 ### Saving and restarting the image
 
 Identifiers are only valid in the VM process that spawned the child. After the image
-is saved and started again they mean nothing, or worse, something else. `SPSpawner` is registered with the session manager; at image start it tells
+is saved and started again they mean nothing, or worse, something else. `SPXSpawner` is registered with the session manager; at image start it tells
 every child of the old session to forget its identifiers *without calling the Shim*, drops the default
-spawner, and has `SubProcessLibrary` forget the released children it was still polling and its write memory. Those children answer `SPInvalidHandle`; new spawns work normally.
+spawner, and has `SubProcessLibrary` forget the released children it was still polling and its write memory. Those children answer `SPXInvalidHandle`; new spawns work normally.
 
 ### Who owns which memory
 
 | Memory | Owner | Lifetime |
 |---|---|---|
-| program, argument and environment strings | `SPSpawnArguments`, C heap | freed right after `sp_spawn` returns |
+| program, argument and environment strings | `SPXSpawnArguments`, C heap | freed right after `sp_spawn` returns |
 | read buffer (64 KiB) | `SubProcessLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
 | write state (Windows only) | `SubProcessLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
-| process identifier | `SPChildProcess` | until the child completes or is released |
-| stream identifiers | `SPChildInput`, `SPChildOutput` | until the stream is closed |
+| process identifier | `SPXChildProcess` | until the child completes or is released |
+| stream identifiers | `SPXChildInput`, `SPXChildOutput` | until the stream is closed |
 
 All FFI calls are made on the VM thread and none of them can call back into Pharo, so a `ByteArray`
 passed to a call cannot move while the call runs.
