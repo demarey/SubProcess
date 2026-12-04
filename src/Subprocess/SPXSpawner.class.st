@@ -31,6 +31,13 @@ SPXSpawner class >> initialize [
 	SessionManager default registerUserClassNamed: self name
 ]
 
+{ #category : 'class initialization' }
+SPXSpawner class >> unload [
+	"Sent when I am removed. My registration would otherwise outlive me and fail every start of the image."
+
+	SessionManager default unregisterClassNamed: self name
+]
+
 { #category : 'instance creation' }
 SPXSpawner class >> backend: aProcessBackend poller: aPoller [
 
