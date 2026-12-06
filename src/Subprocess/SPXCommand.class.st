@@ -55,8 +55,9 @@ SPXCommand >> argumentVector [
 
 { #category : 'accessing' }
 SPXCommand >> arguments [
+	"A copy: changing it does not change me"
 
-	^ arguments
+	^ arguments copy
 ]
 
 { #category : 'modifying' }
@@ -197,8 +198,9 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 
 { #category : 'initialization' }
 SPXCommand >> setArguments: anArray [
+	"A copy of my own: the caller who gave it cannot change me through it"
 
-	arguments := anArray
+	arguments := anArray copy
 ]
 
 { #category : 'initialization' }

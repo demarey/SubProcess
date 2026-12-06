@@ -113,3 +113,22 @@ SPXCommandTest >> testChangingTheEnvironmentOfACopyLeavesTheOriginalAlone [
 	self assert: (original environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=C' ) asSet.
 	self assert: (changed environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=fr_FR' 'EDITOR=vi' ) asSet
 ]
+
+{ #category : 'tests' }
+SPXCommandTest >> testChangingTheGivenArgumentsLaterLeavesTheCommandAlone [
+
+	| given command |
+	given := Array with: 'status'.
+	command := (SPXCommand program: 'git') arguments: given.
+	given at: 1 put: 'push'.
+	self assert: command arguments equals: #( 'status' )
+]
+
+{ #category : 'tests' }
+SPXCommandTest >> testChangingTheAnsweredArgumentsLeavesTheCommandAlone [
+
+	| command |
+	command := (SPXCommand program: 'git') arguments: (Array with: 'status').
+	command arguments at: 1 put: 'push'.
+	self assert: command arguments equals: #( 'status' )
+]
