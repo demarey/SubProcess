@@ -17,6 +17,20 @@ SPXSteppedPoller >> ensureRunning [
 	"only when told"
 ]
 
+{ #category : 'initialization' }
+SPXSteppedPoller >> initialize [
+
+	super initialize.
+	mutex := SPXInterleavingMutex new
+]
+
+{ #category : 'running' }
+SPXSteppedPoller >> afterTheNextCriticalSectionDo: aBlock [
+	"Run aBlock as soon as the next critical section is left, as another Pharo Process waiting for it would"
+
+	mutex afterNextExitDo: aBlock
+]
+
 { #category : 'private' }
 SPXSteppedPoller >> currentSession [
 

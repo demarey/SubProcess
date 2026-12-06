@@ -594,6 +594,19 @@ SPXChildProcessTest >> testReleasingClosesTheStreamsThatAreStillOpen [
 	self deny: backend lastChild isForgotten
 ]
 
+{ #category : 'tests - release' }
+SPXChildProcessTest >> testAChildSpawnedWhileChildrenAreAbandonedIsStillServiced [
+	"Another Pharo Process may spawn while the children of an earlier session are abandoned: its child must not be dropped"
+
+	| later |
+	self spawn.
+	spawner poller afterTheNextCriticalSectionDo: [ later := self spawn ].
+	spawner abandonChildren.
+	backend lastChild exitWith: 3.
+	spawner poller tick.
+	self assert: later exitStatus equals: (SPXExitStatus exitCode: 3)
+]
+
 { #category : 'tests - identifiers' }
 SPXChildProcessTest >> testAbandoningClosesNothing [
 

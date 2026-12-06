@@ -37,11 +37,14 @@ SPXPoller class >> shortestDelay [
 
 { #category : 'removing' }
 SPXPoller >> abandonChildren [
-	"Forget every Child Process without touching the Shim: their identifiers are no longer valid"
+	"Forget every Child Process without touching the Shim: their identifiers are no longer valid. Taking them and emptying the list must be one step, or a child added in between would be dropped without being abandoned."
 
 	| abandoned |
-	abandoned := mutex critical: [ children copy ].
-	mutex critical: [ children removeAll ].
+	abandoned := mutex critical: [
+		             | taken |
+		             taken := children copy.
+		             children removeAll.
+		             taken ].
 	abandoned do: [ :each | each abandon ]
 ]
 
