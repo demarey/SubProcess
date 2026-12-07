@@ -45,6 +45,13 @@ SPXDeliveryQueue >> schedule: aBlock [
 
 	mutex critical: [
 		scheduled add: aBlock.
-		process ifNil: [
+		self isDelivering ifFalse: [
 			process := [ self deliverAll ] forkAt: Processor userSchedulingPriority named: 'Subprocess callbacks' ] ]
+]
+
+{ #category : 'private' }
+SPXDeliveryQueue >> isDelivering [
+	"My process may have been terminated from outside, by a process browser, a debugger or a test runner. A new one must then take over, or nothing scheduled would ever be delivered. The delivery it was making is lost."
+
+	^ process isNotNil and: [ process isTerminated not ]
 ]
