@@ -77,8 +77,9 @@ SPXPoller >> initialize [
 
 { #category : 'testing' }
 SPXPoller >> isRunning [
+	"My process may have been terminated from outside, by a process browser, a debugger or a test runner. I must then start again, or no child would ever be serviced."
 
-	^ process isNotNil
+	^ process isNotNil and: [ process isTerminated not ]
 ]
 
 { #category : 'private' }

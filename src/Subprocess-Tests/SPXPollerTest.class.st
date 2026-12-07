@@ -112,3 +112,16 @@ SPXPollerTest >> testStdinIsClosedWithoutWaitingForTheNextTick [
 	child stdin close.
 	self assert: (self waitUntil: [ backend lastChild hasStdinClosed ])
 ]
+
+{ #category : 'tests' }
+SPXPollerTest >> testStartsAgainWhenItsProcessWasTerminated [
+	"Somebody may terminate it from a process browser or a debugger, and Pharo's test runner terminates the processes a test forked"
+
+	| first child |
+	first := (SPXCommand program: 'tool') spawnIn: spawner.
+	(spawner poller instVarNamed: #process) terminate.
+	self deny: spawner poller isRunning.
+	child := (SPXCommand program: 'tool') spawnIn: spawner.
+	backend lastChild exitWith: 7.
+	self assert: (child waitForExitFor: 2 seconds) equals: (SPXExitStatus exitCode: 7)
+]
