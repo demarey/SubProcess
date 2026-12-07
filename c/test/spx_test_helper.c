@@ -16,6 +16,7 @@ static void use_binary_streams(void) {
     _setmode(_fileno(stderr), _O_BINARY);
 }
 #else
+#include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
 static void sleep_ms(long ms) { usleep((useconds_t)ms * 1000); }
@@ -24,6 +25,10 @@ static int print_sigpipe_disposition(void) {
     struct sigaction current;
     sigaction(SIGPIPE, NULL, &current);
     fputs(current.sa_handler == SIG_IGN ? "ignored" : "default", stdout);
+    return 0;
+}
+static int print_descriptor_state(int fd) {
+    fputs(fcntl(fd, F_GETFD) < 0 ? "closed" : "open", stdout);
     return 0;
 }
 #endif
@@ -80,6 +85,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "args")) return print_args(argc - 2, argv + 2);
 #ifndef _WIN32
     if (!strcmp(mode, "sigpipe")) return print_sigpipe_disposition();
+    if (!strcmp(mode, "fd")) return print_descriptor_state(atoi(arg));
 #endif
     return 98;
 }

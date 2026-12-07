@@ -97,7 +97,11 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
    reassigned in the child. A Stream wired to *null* gets `/dev/null`; an *inherited* one gets nothing.
 2. **Describe the child's setup** as `posix_spawn` file actions: `dup2` each child end onto 0, 1, 2
    (this also clears close-on-exec for the copy), `dup2(1, 2)` when stderr is merged, then change
-   directory.
+   directory. The VM opens its own files and sockets without close-on-exec, and the child must not
+   get them: on macOS the `POSIX_SPAWN_CLOEXEC_DEFAULT` flag passes only the descriptors the file
+   actions name (an *inherited* Stream is named with `addinherit_np`); on Linux, where glibc 2.29 has
+   no "close from" action, every descriptor above 2 listed in `/proc/self/fd` and not close-on-exec
+   gets a close action.
 3. **Pin the program path.** The directory change happens before the program is looked up, so a
    relative program path is made absolute first. Otherwise it would be resolved against the child's
    directory and not the image's.

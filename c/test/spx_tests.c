@@ -29,6 +29,7 @@ int spx_test_summary(void) {
 #define PATH_SEPARATORS "\\/"
 static void sleep_ms(int ms) { Sleep((DWORD)ms); }
 #else
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -420,6 +421,17 @@ static void child_does_not_inherit_an_ignored_sigpipe(void) {
     signal(SIGPIPE, previous);
     ASSERT(stdout_equals(child, "default"));
 }
+
+/* The VM opens its files and sockets without close-on-exec: a child must not get them. */
+static void child_does_not_inherit_the_other_descriptors_of_the_spawner(void) {
+    int own = open("/dev/null", O_RDONLY);
+    ASSERT(own >= 0);
+    char number[16];
+    snprintf(number, sizeof number, "%d", own);
+    test_child *child = spawn_helper("fd", number);
+    close(own);
+    ASSERT(stdout_equals(child, "closed"));
+}
 #endif
 
 static void arguments_with_backslashes_and_quotes_reach_the_child_unchanged(void) {
@@ -507,6 +519,7 @@ int main(int argc, char **argv) {
     RUN(inherited_stdout_is_the_stdout_of_the_spawner);
     RUN(child_ends_with_the_given_signal);
     RUN(child_does_not_inherit_an_ignored_sigpipe);
+    RUN(child_does_not_inherit_the_other_descriptors_of_the_spawner);
 #endif
     RUN(only_piped_streams_are_handed_to_the_caller);
     RUN(merged_stderr_is_not_handed_to_the_caller);

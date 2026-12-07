@@ -111,13 +111,58 @@ static int open_streams(const int wirings[STREAM_COUNT], stream_ends ends[STREAM
     return 0;
 }
 
+/* The image's other descriptors (the VM opens files and sockets without close-on-exec) must not
+ * reach the child: only its three Streams do. */
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+/* macOS: the child gets only the descriptors the file actions name. */
+#define SPAWN_FLAGS_KEEPING_DESCRIPTORS_OUT POSIX_SPAWN_CLOEXEC_DEFAULT
+
+static int keep_other_descriptors_out(posix_spawn_file_actions_t *actions) {
+    (void)actions;
+    return 0;
+}
+
+static int keep_inherited(posix_spawn_file_actions_t *actions, int stream) {
+    return posix_spawn_file_actions_addinherit_np(actions, stream);
+}
+#else
+/* Linux: glibc 2.29 has no "close from" file action, so each descriptor is closed by name. */
+#include <dirent.h>
+#define SPAWN_FLAGS_KEEPING_DESCRIPTORS_OUT 0
+
+static int is_closed_on_exec(int fd) {
+    int flags = fcntl(fd, F_GETFD);
+    return flags < 0 || (flags & FD_CLOEXEC);
+}
+
+static int keep_other_descriptors_out(posix_spawn_file_actions_t *actions) {
+    DIR *descriptors = opendir("/proc/self/fd");
+    if (!descriptors) return errno;
+    int listing = dirfd(descriptors), error = 0;
+    for (struct dirent *entry; !error && (entry = readdir(descriptors));) {
+        if (entry->d_name[0] == '.') continue;
+        int fd = atoi(entry->d_name);
+        if (fd < FIRST_FD_ABOVE_STANDARD_STREAMS || fd == listing || is_closed_on_exec(fd)) continue;
+        error = posix_spawn_file_actions_addclose(actions, fd);
+    }
+    closedir(descriptors);
+    return error;
+}
+
+static int keep_inherited(posix_spawn_file_actions_t *actions, int stream) {
+    (void)actions;
+    (void)stream;
+    return 0;
+}
+#endif
+
 /* Stream numbers double as the child's descriptor numbers, so stdout must be connected before stderr merges into it. */
 static int connect_streams(posix_spawn_file_actions_t *actions, const int wirings[STREAM_COUNT],
                            const stream_ends ends[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
         int source = wirings[stream] == MERGED_INTO_STDOUT ? SPX_STDOUT : ends[stream].child_end;
-        if (source == NO_FD) continue; /* inherited */
-        int error = posix_spawn_file_actions_adddup2(actions, source, stream);
+        int error = source == NO_FD ? keep_inherited(actions, stream)
+                                    : posix_spawn_file_actions_adddup2(actions, source, stream);
         if (error) return error;
     }
     return 0;
@@ -147,9 +192,11 @@ static int restore_default_signals(posix_spawnattr_t *attributes) {
     sigset_t defaults;
     sigemptyset(&defaults);
     sigaddset(&defaults, SIGPIPE);
-    int error = posix_spawnattr_setsigdefault(attributes, &defaults);
-    if (!error) error = posix_spawnattr_setflags(attributes, POSIX_SPAWN_SETSIGDEF);
-    return error;
+    return posix_spawnattr_setsigdefault(attributes, &defaults);
+}
+
+static int set_spawn_flags(posix_spawnattr_t *attributes) {
+    return posix_spawnattr_setflags(attributes, POSIX_SPAWN_SETSIGDEF | SPAWN_FLAGS_KEEPING_DESCRIPTORS_OUT);
 }
 
 /* Hands the caller's ends of the Streams over to the caller. */
@@ -187,7 +234,9 @@ static int spawn_with_setup(spawn_setup *setup, const char *program, const char 
     int error = 0;
     program = pin_program_path(program, cwd, absolute_program, &error);
     if (!error) error = restore_default_signals(&setup->attributes);
+    if (!error) error = set_spawn_flags(&setup->attributes);
     if (!error) error = open_streams(wirings, ends);
+    if (!error) error = keep_other_descriptors_out(&setup->actions);
     if (!error) error = connect_streams(&setup->actions, wirings, ends);
     if (!error) error = enter_working_directory(&setup->actions, cwd);
     if (!error) error = posix_spawnp(pid, program, &setup->actions, &setup->attributes, (char *const *)argv, environment);
