@@ -16,16 +16,16 @@ design are recorded in [docs/adr](docs/adr).
 
 ```smalltalk
 "Run to the end and get everything back"
-result := ((SPXCommand program: 'git') arguments: #('status' '--short')) run.
+result := SPXCommand run: #('git' 'status' '--short').
 result isSuccess.
 result stdoutString.
 
 "Signal an error on a non-zero exit, or when it takes too long"
-(SPXCommand program: 'make') runChecked.
+SPXCommand runChecked: #('make').
 (SPXCommand program: 'make') runWithTimeout: 30 seconds.
 
 "Talk to a running child"
-child := (SPXCommand program: 'sort') spawn.
+child := SPXCommand spawn: #('sort').
 child stdin nextPutAllText: 'b
 a
 '; close.
@@ -40,7 +40,8 @@ child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
 child onExit: [ :status | Transcript show: status printString; cr ].
 ```
 
-A `SPXCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
+`SPXCommand run:`, `runChecked:` and `spawn:` take the program followed by its arguments; for more
+control, start from `SPXCommand program: 'git' arguments: #('status')`. A `SPXCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
 `withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:` (with `SPXStreamWiring pipe`, `inherit` or
 `null`), `mergeStderr` and `showConsole` each answer a changed copy. `SPXCommand shellCommand: 'ls | wc -l'`
 runs a command line through `/bin/sh` or `cmd.exe`; such a command is not portable.

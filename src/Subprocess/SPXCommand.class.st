@@ -352,3 +352,36 @@ SPXCommand class >> program: aString arguments: aCollectionOfStrings [
 
 	^ (self program: aString) arguments: aCollectionOfStrings
 ]
+
+{ #category : 'running' }
+SPXCommand class >> run: aProgramAndArguments [
+	"Run a program to its end, in one line. Answer its Result.
+	aProgramAndArguments is the program followed by its arguments, #('git' 'status'), or the program alone, 'ls'. It is never split into words."
+
+	^ (self commandFor: aProgramAndArguments) run
+]
+
+{ #category : 'running' }
+SPXCommand class >> runChecked: aProgramAndArguments [
+	"Like #run:, but signal SPXNonZeroExit when the program does not exit with 0"
+
+	^ (self commandFor: aProgramAndArguments) runChecked
+]
+
+{ #category : 'running' }
+SPXCommand class >> spawn: aProgramAndArguments [
+	"Start a program, in one line. Answer the Child Process, running in the background. See #run: for aProgramAndArguments."
+
+	^ (self commandFor: aProgramAndArguments) spawn
+]
+
+{ #category : 'private' }
+SPXCommand class >> commandFor: aProgramAndArguments [
+
+	| all |
+	all := aProgramAndArguments isString
+		       ifTrue: [ { aProgramAndArguments } ]
+		       ifFalse: [ aProgramAndArguments asArray ].
+	(all isEmpty or: [ all first isEmpty ]) ifTrue: [ SPXError signal: 'No program given' ].
+	^ self program: all first arguments: all allButFirst
+]

@@ -142,3 +142,28 @@ SPXCommandTest >> testAProgramCanBeGivenWithItsArguments [
 	self assert: command arguments equals: #( 'status' '--short' ).
 	self assert: command argumentVector equals: #( 'git' 'status' '--short' )
 ]
+
+{ #category : 'tests - one-liners' }
+SPXCommandTest >> testAOneLinerTakesTheProgramFollowedByItsArguments [
+
+	self
+		assert: (SPXCommand commandFor: #( 'git' 'status' '--short' )) argumentVector
+		equals: #( 'git' 'status' '--short' ).
+	self
+		assert: (SPXCommand commandFor: (OrderedCollection with: 'git' with: 'status')) argumentVector
+		equals: #( 'git' 'status' )
+]
+
+{ #category : 'tests - one-liners' }
+SPXCommandTest >> testAOneLinerTakesAProgramAloneAsAStringWithoutSplittingIt [
+
+	self assert: (SPXCommand commandFor: 'git status') argumentVector equals: #( 'git status' ).
+	self assert: (SPXCommand commandFor: #ls) argumentVector equals: #( 'ls' )
+]
+
+{ #category : 'tests - one-liners' }
+SPXCommandTest >> testAOneLinerWithoutAProgramIsRefused [
+
+	self should: [ SPXCommand commandFor: #(  ) ] raise: SPXError.
+	self should: [ SPXCommand commandFor: '' ] raise: SPXError
+]

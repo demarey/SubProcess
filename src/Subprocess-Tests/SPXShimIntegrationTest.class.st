@@ -251,3 +251,28 @@ SPXShimIntegrationTest >> testAKilledChildWasStoppedAndAnExitingOneWasNot [
 	self assert: killed wasStopped.
 	self deny: exiting wasStopped
 ]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testRunInOneLine [
+
+	| result |
+	result := SPXCommand run: { self helperPath. 'exit'. '3' }.
+	self assert: result exitStatus exitCode equals: 3
+]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testRunCheckedInOneLine [
+
+	self assert: (SPXCommand runChecked: { self helperPath. 'exit'. '0' }) isSuccess.
+	self should: [ SPXCommand runChecked: { self helperPath. 'exit'. '3' } ] raise: SPXNonZeroExit
+]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testSpawnInOneLine [
+
+	| child |
+	child := SPXCommand spawn: { self helperPath. 'echo' }.
+	child stdin nextPutAllText: 'hello'; close.
+	self assert: child stdout text upToEnd equals: 'hello'.
+	self assert: child waitForExit isSuccess
+]

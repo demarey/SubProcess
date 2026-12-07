@@ -40,7 +40,7 @@ Load only the code without the tests with `load: 'core'`.
 ## Running a program to its end
 
 ```smalltalk
-result := ((SPXCommand program: 'git') arguments: #( 'status' '--short' )) run.
+result := SPXCommand run: #( 'git' 'status' '--short' ).
 
 result isSuccess.          "true if the exit code is 0"
 result exitStatus.         "exit code 0"
@@ -49,12 +49,23 @@ result stderrString.
 result stdout.             "the same as a ByteArray"
 ```
 
+The Array is the program followed by its arguments; a program without arguments can be given
+alone, `SPXCommand run: 'ls'`. A string is never split into words: `'git status'` names a program
+called `git status`. To use a shell, see [Shell commands](#describing-what-to-run).
+
+`SPXCommand run:`, `runChecked:` and `spawn:` are shortcuts for the full form, which you need as soon
+as the working directory, the environment or the wiring of the streams matter:
+
+```smalltalk
+((SPXCommand program: 'git' arguments: #( 'status' '--short' )) workingDirectory: '/my/repo') run.
+```
+
 `run` gives the child no input: its stdin is closed at once.
 
 Two variants signal an error instead of leaving the check to you:
 
 ```smalltalk
-(SPXCommand program: 'make') runChecked.                 "SPXNonZeroExit unless it exits with 0"
+SPXCommand runChecked: #( 'make' ).                      "SPXNonZeroExit unless it exits with 0"
 (SPXCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPXTimeout"
 ```
 
@@ -113,10 +124,10 @@ code page then changes too.
 
 ## Talking to a running child
 
-`spawn` answers at once, while the child runs:
+`spawn:` (or `spawn` on a Command) answers at once, while the child runs:
 
 ```smalltalk
-child := (SPXCommand program: 'sort') spawn.
+child := SPXCommand spawn: #( 'sort' ).
 
 child stdin nextPutAllText: 'pear
 apple
