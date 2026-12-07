@@ -307,7 +307,7 @@ started running.
 | `signal:` | works | signals an error |
 | Exit Status | exit code, or terminating signal | exit code only; 1 when stopped by `terminate` or `kill` |
 | `shellCommand:` | `/bin/sh -c` | `cmd.exe /c`, with the console in UTF-8 |
-| batch files | — | `.bat` / `.cmd` need `shellCommand:` |
+| batch files | — | `.bat` / `.cmd` need `shellCommand:`; spawning one directly signals `SPXSpawnFailed` |
 | program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
 | text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |
 | text that is not UTF-8 | becomes `�` | read in the ANSI code page of the system |

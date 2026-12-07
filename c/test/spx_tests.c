@@ -449,6 +449,87 @@ static void program_is_found_without_its_extension(void) {
     ASSERT(stdout_equals(spawn_with((spawn_options){.program = without_extension, .args = {"args", "found"}}), "[found]"));
 }
 
+/* A batch file runs under cmd.exe, which parses its command line by rules of its own: arguments
+ * quoted for the C runtime could then inject commands. Batch files go through shellCommand: only. */
+static const wchar_t *const batch_files[] = {L"spx-only-batch.bat", L"spx-only-batch.cmd"};
+
+static const wchar_t *batch_directory(void) {
+    static wchar_t directory[MAX_PATH];
+    if (!*directory) {
+        GetTempPathW(MAX_PATH, directory);
+        wcscat(directory, L"spx-batch-test");
+    }
+    return directory;
+}
+
+static void batch_file_path(const wchar_t *name, wchar_t path[MAX_PATH]) {
+    _snwprintf(path, MAX_PATH, L"%ls\\%ls", batch_directory(), name);
+}
+
+static void create_batch_files(void) {
+    CreateDirectoryW(batch_directory(), NULL);
+    for (int i = 0; i < 2; i++) {
+        wchar_t path[MAX_PATH];
+        batch_file_path(batch_files[i], path);
+        FILE *file = _wfopen(path, L"w");
+        if (file) {
+            fputs("@echo ran\r\n", file);
+            fclose(file);
+        }
+    }
+}
+
+static void remove_batch_files(void) {
+    for (int i = 0; i < 2; i++) {
+        wchar_t path[MAX_PATH];
+        batch_file_path(batch_files[i], path);
+        DeleteFileW(path);
+    }
+    RemoveDirectoryW(batch_directory());
+}
+
+/* The shim takes UTF-8, whatever the ANSI code page of the system. */
+static void to_utf8(const wchar_t *wide, char *utf8, int capacity) {
+    WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, capacity, NULL, NULL);
+}
+
+static int spawn_fails_with(const char *program, int expected_error) {
+    const char *argv[] = {program, NULL};
+    spx_id process = 0, streams[3];
+    int os_error = 0;
+    int outcome = spx_spawn(program, argv, NULL, NULL, SPX_NULL, SPX_NULL, SPX_NULL, 0, &process, streams, &os_error);
+    if (outcome == SPX_OK) spx_release(process);
+    if (outcome != SPX_ERROR || os_error != expected_error) {
+        printf("    spawning %s answered %d with error %d, expected error %d\n", program, outcome, os_error, expected_error);
+        return 0;
+    }
+    return 1;
+}
+
+/* Each test removes its files before asserting: a failed assertion returns at once. */
+static void program_searched_in_path_is_never_a_batch_file(void) {
+    create_batch_files();
+    _wputenv_s(L"PATH", batch_directory());
+    int refused = spawn_fails_with("spx-only-batch", ERROR_FILE_NOT_FOUND);
+    remove_batch_files();
+    ASSERT(refused);
+}
+
+static void batch_file_named_explicitly_is_refused(void) {
+    const wchar_t *names[] = {L"spx-only-batch.bat", L"spx-only-batch.CMD", L"spx-only-batch.bat. ."};
+    int refused = 1;
+    create_batch_files();
+    for (int i = 0; i < 3; i++) {
+        wchar_t path[MAX_PATH];
+        char program[MAX_PATH * 3];
+        batch_file_path(names[i], path);
+        to_utf8(path, program, sizeof program);
+        refused = spawn_fails_with(program, ERROR_NOT_SUPPORTED) && refused;
+    }
+    remove_batch_files();
+    ASSERT(refused);
+}
+
 static void sending_a_signal_is_not_supported(void) {
     test_child *child = spawn_helper("sleep", "100");
     ASSERT(child != NULL);
@@ -515,6 +596,8 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     RUN(program_is_found_without_its_extension);
     RUN(sending_a_signal_is_not_supported);
+    RUN(program_searched_in_path_is_never_a_batch_file);
+    RUN(batch_file_named_explicitly_is_refused);
 #else
     RUN(inherited_stdout_is_the_stdout_of_the_spawner);
     RUN(child_ends_with_the_given_signal);

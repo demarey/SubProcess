@@ -198,6 +198,27 @@ static int is_file(const wchar_t *path) {
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* CreateProcessW runs a batch file under cmd.exe, which parses the command line by rules of its own:
+ * arguments quoted for the C runtime could inject commands. So batch files are never spawned directly;
+ * they go through cmd.exe /c, where the caller sees the shell. Windows ignores trailing dots and
+ * spaces in a file name, so "run.bat. " is a batch file too. */
+static int is_batch_file(const wchar_t *path) {
+    size_t length = wcslen(path);
+    while (length > 0 && (path[length - 1] == L'.' || path[length - 1] == L' ')) length--;
+    static const wchar_t *const batch_extensions[] = {L".bat", L".cmd"};
+    for (int i = 0; i < 2; i++) {
+        size_t extension_length = wcslen(batch_extensions[i]);
+        if (length >= extension_length &&
+            _wcsnicmp(path + length - extension_length, batch_extensions[i], extension_length) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int is_spawnable(const wchar_t *path) {
+    return !is_batch_file(path) && is_file(path);
+}
+
 static int has_directory_part(const wchar_t *program) {
     return wcspbrk(program, L"\\/:") != NULL;
 }
@@ -212,16 +233,16 @@ static wchar_t *environment_variable(const wchar_t *name, const wchar_t *fallbac
 }
 
 /* Tries `directory`\`program` as it is, then with each extension of PATHEXT (";"-separated).
- * Writes the first that is a file into `found` and answers whether there is one. */
+ * Writes the first that is a file other than a batch file into `found` and answers whether there is one. */
 static int find_with_extensions(const wchar_t *directory, const wchar_t *program, const wchar_t *extensions,
                                 wchar_t found[MAX_PATH]) {
     const wchar_t *separator = *directory ? L"\\" : L"";
-    if (_snwprintf(found, MAX_PATH, L"%ls%ls%ls", directory, separator, program) > 0 && is_file(found)) return 1;
+    if (_snwprintf(found, MAX_PATH, L"%ls%ls%ls", directory, separator, program) > 0 && is_spawnable(found)) return 1;
     for (const wchar_t *extension = extensions; *extension;) {
         size_t length = wcscspn(extension, L";");
         if (length > 0 &&
             _snwprintf(found, MAX_PATH, L"%ls%ls%ls%.*ls", directory, separator, program, (int)length, extension) > 0 &&
-            is_file(found))
+            is_spawnable(found))
             return 1;
         extension += length;
         if (*extension == L';') extension++;
@@ -248,6 +269,7 @@ static int find_in_path(const wchar_t *path, const wchar_t *program, const wchar
 
 /* Writes the file to execute for `program` into `found`. Answers 0 or an OS error code. */
 static DWORD find_program(const wchar_t *program, wchar_t found[MAX_PATH]) {
+    if (is_batch_file(program)) return ERROR_NOT_SUPPORTED;
     wchar_t *extensions = environment_variable(L"PATHEXT", L".COM;.EXE;.BAT;.CMD");
     wchar_t *path = environment_variable(L"PATH", L"");
     int is_found = 0;

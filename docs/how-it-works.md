@@ -138,6 +138,11 @@ code.
 - **Program lookup.** `CreateProcess` would also search the current directory, a classic security
   surprise. The Shim resolves the program itself: a name without a directory part is searched in
   `PATH` only, trying each extension of `PATHEXT`.
+- **No batch files.** `CreateProcess` runs a `.bat` or `.cmd` file under `cmd.exe`, which parses the
+  command line by rules of its own: arguments quoted for the C runtime could inject commands. The
+  Shim refuses a program that names a batch file (`ERROR_NOT_SUPPORTED`, trailing dots and spaces
+  ignored as Windows does) and skips batch files when it searches `PATH`. They run through
+  `shellCommand:`, where the caller sees that a shell parses the line.
 - **Handle inheritance.** By default a child inherits every inheritable handle of the VM. The Shim
   passes an explicit list (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) holding only the three Stream handles.
 - **No non-blocking pipes.**
@@ -303,4 +308,5 @@ passed to a call cannot move while the call runs.
 - No process groups: stopping a child does not stop its own children.
 - No pseudo-terminal: a child sees pipes, not a terminal, and may buffer or format its output
   differently.
-- On Windows `.bat` and `.cmd` files cannot be spawned directly.
+- On Windows `.bat` and `.cmd` files cannot be spawned directly: spawning one fails, and the search in
+  `PATH` skips them.
