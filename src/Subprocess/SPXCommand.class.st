@@ -346,3 +346,9 @@ SPXCommand >> workingDirectory: aPathOrFileReference [
 
 	^ self changed: [ :command | command setWorkingDirectory: aPathOrFileReference asFileReference fullName ]
 ]
+
+{ #category : 'instance creation' }
+SPXCommand class >> program: aString arguments: aCollectionOfStrings [
+
+	^ (self program: aString) arguments: aCollectionOfStrings
+]

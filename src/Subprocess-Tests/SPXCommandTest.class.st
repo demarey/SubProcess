@@ -132,3 +132,13 @@ SPXCommandTest >> testChangingTheAnsweredArgumentsLeavesTheCommandAlone [
 	command arguments at: 1 put: 'push'.
 	self assert: command arguments equals: #( 'status' )
 ]
+
+{ #category : 'tests' }
+SPXCommandTest >> testAProgramCanBeGivenWithItsArguments [
+
+	| command |
+	command := SPXCommand program: 'git' arguments: #( 'status' '--short' ).
+	self assert: command program equals: 'git'.
+	self assert: command arguments equals: #( 'status' '--short' ).
+	self assert: command argumentVector equals: #( 'git' 'status' '--short' )
+]
