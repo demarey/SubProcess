@@ -27,7 +27,8 @@ Class {
 		'deliveries',
 		'exitCallbacks',
 		'finished',
-		'failure'
+		'failure',
+		'stopped'
 	],
 	#category : 'Subprocess-Children',
 	#package : 'Subprocess',
@@ -70,7 +71,8 @@ SPXChildProcess >> initialize [
 	monitor := SPXMonitor new.
 	deliveries := SPXDeliveryQueue new.
 	exitCallbacks := OrderedCollection new.
-	finished := false
+	finished := false.
+	stopped := false
 ]
 
 { #category : 'testing' }
@@ -216,7 +218,10 @@ SPXChildProcess >> stdout [
 SPXChildProcess >> stopWith: aBlock [
 	"Once my exit was reported, my process identifier may belong to another process: it is not used any more"
 
-	monitor critical: [ self isRunning ifTrue: [ aBlock value: self attachedProcess ] ]
+	monitor critical: [
+		self isRunning ifTrue: [
+			aBlock value: self attachedProcess.
+			stopped := true ] ]
 ]
 
 { #category : 'stopping' }
@@ -316,4 +321,11 @@ SPXChildProcess >> giveUpProcess [
 	self isRunning
 		ifTrue: [ backend release: process ]
 		ifFalse: [ backend forget: process ]
+]
+
+{ #category : 'testing' }
+SPXChildProcess >> wasStopped [
+	"Whether the image asked me to stop, with #terminate, #kill or #signal:, while I was running. It tells a stop from an exit of my own, which my Exit Status cannot: on Windows a stopped child exits with code 1, and on macOS and Linux a signal may come from anywhere. It says that the image asked, not that this ended me: I may have exited by myself just after."
+
+	^ stopped
 ]

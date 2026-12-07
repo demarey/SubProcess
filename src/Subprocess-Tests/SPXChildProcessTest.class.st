@@ -713,3 +713,47 @@ SPXChildProcessTest >> testReleasingAChildWhoseExitWasSeenForgetsIt [
 	self deny: child isAttached.
 	self assert: child waitForExit isSuccess
 ]
+
+{ #category : 'tests - stopping' }
+SPXChildProcessTest >> testAChildThatEndsByItselfWasNotStopped [
+
+	| child |
+	child := self spawn.
+	backend lastChild exitWith: 1.
+	spawner poller tick.
+	self deny: child wasStopped
+]
+
+{ #category : 'tests - stopping' }
+SPXChildProcessTest >> testAChildAskedToStopWasStopped [
+
+	#( #terminate #kill ) do: [ :request |
+		| child |
+		child := self spawn.
+		self deny: child wasStopped.
+		child perform: request.
+		self assert: child wasStopped.
+		backend lastChild exitWith: 1.
+		spawner poller tick.
+		self assert: child wasStopped ]
+]
+
+{ #category : 'tests - stopping' }
+SPXChildProcessTest >> testAChildSentASignalWasStopped [
+
+	| child |
+	child := self spawn.
+	child signal: 15.
+	self assert: child wasStopped
+]
+
+{ #category : 'tests - stopping' }
+SPXChildProcessTest >> testStoppingAChildThatHasEndedDoesNotMarkItAsStopped [
+
+	| child |
+	child := self spawn.
+	backend lastChild exitWith: 0.
+	spawner poller tick.
+	child kill.
+	self deny: child wasStopped
+]

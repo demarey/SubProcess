@@ -238,3 +238,16 @@ SPXShimIntegrationTest >> testManyChildrenTalkAtOnce [
 	1 to: 12 do: [ :index | self assert: (echoed at: index) equals: (payloads at: index) ].
 	children do: [ :each | self assert: each waitForExit isSuccess ]
 ]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testAKilledChildWasStoppedAndAnExitingOneWasNot [
+
+	| killed exiting |
+	killed := (self helper: #( 'sleep' '20000' )) spawnIn: spawner.
+	exiting := (self helper: #( 'exit' '3' )) spawnIn: spawner.
+	killed kill.
+	killed waitForExit.
+	exiting waitForExit.
+	self assert: killed wasStopped.
+	self deny: exiting wasStopped
+]

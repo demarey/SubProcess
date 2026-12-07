@@ -202,6 +202,11 @@ child onExit: [ :status | Transcript show: 'done: ' , status printString; cr ].
 Stopping a child that has already ended does nothing. Stopping does not wait: follow it with
 `waitForExit` if you need the child to be gone.
 
+`wasStopped` tells whether the image asked the child to stop while it was running. The Exit Status
+cannot tell: on Windows a stopped child exits with code 1, like a child that fails, and on macOS and
+Linux a signal may come from the child itself or another process. `wasStopped` says that a stop was
+asked, not that it ended the child, which may have exited by itself just after.
+
 After `release`, reading answers what was collected so far and then the end; waiting or stopping
 signals `SPXInvalidHandle`. You rarely need it: a child that ends is cleaned up by itself.
 
