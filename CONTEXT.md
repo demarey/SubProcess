@@ -5,7 +5,7 @@ Spawning and talking to operating-system child processes from a Pharo image, thr
 ## Language
 
 **Command**:
-An immutable description of what to run: program, arguments, working directory, environment and stream wiring.
+A description of what to run, built and run on the spot: program, arguments, working directory, environment and stream wiring.
 _Avoid_: Process spec, launch config
 
 **Spawn**:

@@ -29,15 +29,12 @@ SPXCommandTest >> testByDefaultEveryStreamIsPipedAndNothingIsMerged [
 ]
 
 { #category : 'tests' }
-SPXCommandTest >> testChangingACommandAnswersACopy [
+SPXCommandTest >> testConfiguringACommandChangesIt [
 
-	| original changed |
-	original := SPXCommand program: 'git'.
-	changed := original arguments: #( 'status' ).
-	self deny: changed identicalTo: original.
-	self assert: original arguments isEmpty.
-	self assert: changed arguments equals: #( 'status' ).
-	self assert: changed program equals: 'git'
+	| command |
+	command := SPXCommand program: 'git'.
+	command arguments: #( 'status' ).
+	self assert: command arguments equals: #( 'status' )
 ]
 
 { #category : 'tests' }
@@ -71,12 +68,18 @@ SPXCommandTest >> testEnvironmentWithoutInheritanceHoldsOnlyTheOverrides [
 ]
 
 { #category : 'tests' }
-SPXCommandTest >> testOptionsAreKeptWhenAnotherOneChanges [
+SPXCommandTest >> testACommandIsConfiguredWithACascade [
 
 	| command |
-	command := ((((SPXCommand program: 'git') workingDirectory: '/tmp') stdin: SPXStreamWiring null)
-		            stderr: SPXStreamWiring inherit) mergeStderr showConsole.
-	command := command arguments: #( 'log' ).
+	command := SPXCommand program: 'git'.
+	command
+		arguments: #( 'log' );
+		workingDirectory: '/tmp';
+		stdin: SPXStreamWiring null;
+		stderr: SPXStreamWiring inherit;
+		mergeStderr;
+		showConsole.
+	self assert: command arguments equals: #( 'log' ).
 	self assert: command workingDirectory equals: '/tmp'.
 	self assert: command stdinWiring equals: SPXStreamWiring null.
 	self assert: command stderrWiring equals: SPXStreamWiring inherit.
@@ -103,14 +106,22 @@ SPXCommandTest >> testWorkingDirectoryAcceptsAFileReference [
 ]
 
 { #category : 'tests' }
-SPXCommandTest >> testChangingTheEnvironmentOfACopyLeavesTheOriginalAlone [
+SPXCommandTest >> testChangingACopyLeavesTheOriginalAlone [
 
 	| original changed inherited |
 	inherited := { ('HOME' -> '/home/me') } asDictionary.
-	original := (SPXCommand program: 'git') environmentAt: 'LANG' put: 'C'.
-	changed := original environmentAt: 'LANG' put: 'fr_FR'.
-	changed := changed environmentAt: 'EDITOR' put: 'vi'.
+	original := (SPXCommand program: 'git')
+		            arguments: #( 'status' );
+		            environmentAt: 'LANG' put: 'C';
+		            yourself.
+	changed := original copy
+		           arguments: #( 'log' );
+		           environmentAt: 'LANG' put: 'fr_FR';
+		           environmentAt: 'EDITOR' put: 'vi';
+		           yourself.
+	self assert: original arguments equals: #( 'status' ).
 	self assert: (original environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=C' ) asSet.
+	self assert: changed arguments equals: #( 'log' ).
 	self assert: (changed environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=fr_FR' 'EDITOR=vi' ) asSet
 ]
 

@@ -57,7 +57,10 @@ called `git status`. To use a shell, see [Shell commands](#describing-what-to-ru
 as the working directory, the environment or the wiring of the streams matter:
 
 ```smalltalk
-((SPXCommand program: 'git' arguments: #( 'status' '--short' )) workingDirectory: '/my/repo') run.
+(SPXCommand program: 'git')
+	arguments: #( 'status' '--short' );
+	workingDirectory: '/my/repo';
+	run.
 ```
 
 `run` gives the child no input: its stdin is closed at once.
@@ -77,11 +80,12 @@ from any of these, with the reason given by the operating system.
 
 ## Describing what to run
 
-A Command is immutable. Each message below answers a changed copy, so they chain:
+A Command is built and run on the spot. Each message below changes it, so they go in a cascade:
 
 ```smalltalk
-command := ((SPXCommand program: 'npm')
-	arguments: #( 'run' 'build' ))
+command := SPXCommand program: 'npm'.
+command
+	arguments: #( 'run' 'build' );
 	workingDirectory: '/my/project'.
 ```
 
@@ -95,6 +99,13 @@ command := ((SPXCommand program: 'npm')
 | `mergeStderr` | stderr arrives on stdout, in the order written |
 | `showConsole` | Windows only: let the child open a console window |
 
+To run variants of one Command, change a `copy`: the original stays as it was.
+
+```smalltalk
+lint := command copy arguments: #( 'run' 'lint' ); yourself.
+test := command copy arguments: #( 'test' ); yourself.
+```
+
 **The program.** A name without a directory (`'git'`) is searched in `PATH`. A relative path
 (`'./tool'`) is relative to the image's working directory, whatever `workingDirectory:` says.
 
@@ -105,7 +116,7 @@ command := ((SPXCommand program: 'npm')
 - `SPXStreamWiring null` — nowhere: reads end at once, writes are discarded.
 
 ```smalltalk
-quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null.
+quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null; yourself.
 ```
 
 **Shell commands.** To use pipes, redirections or wildcards, run a shell:
@@ -156,7 +167,7 @@ end. A character cut in two by a read is decoded once its second half arrives. B
 decoded never signal an error.
 
 ```smalltalk
-child := ((SPXCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' )) spawn.
+child := (SPXCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' ); spawn.
 [ (line := child stdout text nextLine) isNotNil ] whileTrue: [ Transcript show: line; cr ].
 ```
 

@@ -1,9 +1,12 @@
 "
-I am a Command: an immutable description of what to run — program, arguments, working directory, environment and Stream Wiring.
+I am a Command: what to run — program, arguments, working directory, environment and Stream Wiring. I am built and run on the spot, configured with a cascade:
 
-Every message that changes one of these answers a changed copy:
+	(SPXCommand program: 'git')
+		arguments: #('status');
+		workingDirectory: '/my/repo';
+		run
 
-	((SPXCommand program: 'git') arguments: #('status')) workingDirectory: '/my/repo'
+Send #copy to get a variant that can be changed without changing me.
 
 The environment is inherited from the image unless #withoutInheritedEnvironment is sent; #environmentAt:put: adds or replaces single variables.
 "
@@ -60,25 +63,17 @@ SPXCommand >> arguments [
 	^ arguments copy
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> arguments: aCollectionOfStrings [
+	"A copy of my own: the caller who gave them cannot change me through them"
 
-	^ self changed: [ :command | command setArguments: aCollectionOfStrings asArray ]
+	arguments := aCollectionOfStrings asArray copy
 ]
 
-{ #category : 'private' }
-SPXCommand >> changed: aBlock [
-
-	| changed |
-	changed := self copy.
-	aBlock value: changed.
-	^ changed
-]
-
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> environmentAt: aName put: aValue [
 
-	^ self changed: [ :command | command setEnvironmentAt: aName put: aValue ]
+	environmentOverrides at: aName put: aValue
 ]
 
 { #category : 'accessing' }
@@ -114,11 +109,11 @@ SPXCommand >> initialize [
 	showsConsole := false
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> mergeStderr [
 	"stderr joins stdout; the stderr wiring no longer matters"
 
-	^ self changed: [ :command | command setMergesStderr ]
+	mergesStderr := true
 ]
 
 { #category : 'testing' }
@@ -129,6 +124,7 @@ SPXCommand >> mergesStderr [
 
 { #category : 'copying' }
 SPXCommand >> postCopy [
+	"A copy can be configured without changing me"
 
 	environmentOverrides := environmentOverrides copy
 ]
@@ -197,71 +193,16 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 ]
 
 { #category : 'initialization' }
-SPXCommand >> setArguments: anArray [
-	"A copy of my own: the caller who gave it cannot change me through it"
-
-	arguments := anArray copy
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setEnvironmentAt: aName put: aValue [
-
-	environmentOverrides at: aName put: aValue
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setInheritsEnvironment: aBoolean [
-
-	inheritsEnvironment := aBoolean
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setMergesStderr [
-
-	mergesStderr := true
-]
-
-{ #category : 'initialization' }
 SPXCommand >> setProgram: aString [
 
 	program := aString
 ]
 
-{ #category : 'initialization' }
-SPXCommand >> setShowsConsole [
-
-	showsConsole := true
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setStderrWiring: aWiring [
-
-	stderrWiring := aWiring
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setStdinWiring: aWiring [
-
-	stdinWiring := aWiring
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setStdoutWiring: aWiring [
-
-	stdoutWiring := aWiring
-]
-
-{ #category : 'initialization' }
-SPXCommand >> setWorkingDirectory: aPathString [
-
-	workingDirectory := aPathString
-]
-
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> showConsole [
 	"Windows only: let the Child Process open a console window"
 
-	^ self changed: [ :command | command setShowsConsole ]
+	showsConsole := true
 ]
 
 { #category : 'testing' }
@@ -292,10 +233,10 @@ SPXCommand >> spawnWithoutInputIn: aSpawner [
 	^ child
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> stderr: aWiring [
 
-	^ self changed: [ :command | command setStderrWiring: aWiring ]
+	stderrWiring := aWiring
 ]
 
 { #category : 'accessing' }
@@ -304,10 +245,10 @@ SPXCommand >> stderrWiring [
 	^ stderrWiring
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> stdin: aWiring [
 
-	^ self changed: [ :command | command setStdinWiring: aWiring ]
+	stdinWiring := aWiring
 ]
 
 { #category : 'accessing' }
@@ -316,10 +257,10 @@ SPXCommand >> stdinWiring [
 	^ stdinWiring
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> stdout: aWiring [
 
-	^ self changed: [ :command | command setStdoutWiring: aWiring ]
+	stdoutWiring := aWiring
 ]
 
 { #category : 'accessing' }
@@ -328,10 +269,10 @@ SPXCommand >> stdoutWiring [
 	^ stdoutWiring
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> withoutInheritedEnvironment [
 
-	^ self changed: [ :command | command setInheritsEnvironment: false ]
+	inheritsEnvironment := false
 ]
 
 { #category : 'accessing' }
@@ -341,10 +282,10 @@ SPXCommand >> workingDirectory [
 	^ workingDirectory
 ]
 
-{ #category : 'modifying' }
+{ #category : 'configuring' }
 SPXCommand >> workingDirectory: aPathOrFileReference [
 
-	^ self changed: [ :command | command setWorkingDirectory: aPathOrFileReference asFileReference fullName ]
+	workingDirectory := aPathOrFileReference asFileReference fullName
 ]
 
 { #category : 'instance creation' }

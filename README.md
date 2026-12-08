@@ -35,15 +35,16 @@ b
 child waitForExit.           "exit code 0"
 
 "Or be called back"
-child := ((SPXCommand program: 'ping') arguments: #('-c' '3' 'pharo.org')) spawn.
+child := (SPXCommand program: 'ping') arguments: #('-c' '3' 'pharo.org'); spawn.
 child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
 child onExit: [ :status | Transcript show: status printString; cr ].
 ```
 
 `SPXCommand run:`, `runChecked:` and `spawn:` take the program followed by its arguments; for more
-control, start from `SPXCommand program: 'git' arguments: #('status')`. A `SPXCommand` is immutable: `arguments:`, `workingDirectory:`, `environmentAt:put:`,
-`withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:` (with `SPXStreamWiring pipe`, `inherit` or
-`null`), `mergeStderr` and `showConsole` each answer a changed copy. `SPXCommand shellCommand: 'ls | wc -l'`
+control, start from `SPXCommand program: 'git'` and configure it with a cascade of `arguments:`,
+`workingDirectory:`, `environmentAt:put:`, `withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:`
+(with `SPXStreamWiring pipe`, `inherit` or `null`), `mergeStderr` and `showConsole`; send `copy` for a
+variant that leaves the original alone. `SPXCommand shellCommand: 'ls | wc -l'`
 runs a command line through `/bin/sh` or `cmd.exe`; such a command is not portable.
 
 A `SPXChildProcess` can be stopped with `terminate` (graceful on macOS and Linux, forced on Windows),

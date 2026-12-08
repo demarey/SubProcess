@@ -89,7 +89,7 @@ runner; start Pharo with `SPX_TEST_HELPER` set to include the end-to-end tests.
 
 | Test class | Tests | Needs the library |
 |---|---|---|
-| `SPXExitStatusTest`, `SPXResultTest`, `SPXCommandTest` | the value objects | no |
+| `SPXExitStatusTest`, `SPXResultTest`, `SPXCommandTest` | the value objects and the Command | no |
 | `SPXChildProcessTest` | a Child Process against a fake backend, stepped by hand | no |
 | `SPXRunningCommandTest` | `run`, `runChecked`, `runWithTimeout:` against a fake backend | no |
 | `SPXPollerTest` | the Poller running by itself, against a fake backend | no |
