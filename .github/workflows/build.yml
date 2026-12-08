@@ -39,7 +39,7 @@ jobs:
           ls -l out
 
       - name: Test the shim
-        run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)"
+        run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)" -v
 
       - name: Test from Pharo 14
         run: |

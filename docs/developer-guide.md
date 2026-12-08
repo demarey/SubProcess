@@ -12,7 +12,7 @@ c/src/spx_win32.c              Windows backend
 c/src/spx_common.c             what the backends share
 c/test/spx_tests.c             tests of the C interface
 c/test/spx_test_helper.c       the program the tests spawn
-c/test/spx_test.h              the test macros
+c/test/greatest.h              the test framework (greatest 1.5.0, vendored)
 c/Makefile                    local build, macOS and Linux
 c/CMakeLists.txt              build for all platforms and for CI
 src/Subprocess/               the Pharo code (Tonel)
@@ -72,8 +72,11 @@ Warnings are errors in every build.
 build/spx_tests build/spx_test_helper
 ```
 
-The argument is the path of the helper program. Each test prints `ok` or `FAIL` with the failed
-check; the exit code is non-zero if any failed.
+The first argument is the path of the helper program. The options of
+[greatest](https://github.com/silentbicycle/greatest) come after it: `-v` names every test, `-s
+streams` runs one suite (`processes`, `streams`, `programs_and_arguments`), `-t bare_program` the tests
+whose name contains that text, `-l` lists them. A failed check prints what was expected and what came;
+the exit code is non-zero if any test failed.
 
 **Pharo tests.** The library must be next to the image, and `SPX_TEST_HELPER` must hold the path of
 the helper, otherwise the end-to-end tests are skipped:
@@ -104,7 +107,11 @@ production code without a test that needed it, in C as in Pharo.
 **Test at the agreed seams, not inside.**
 
 - *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
-  through that interface. Static functions are never tested directly.
+  through that interface. Static functions are never tested directly. Every test runs between the
+  setup and teardown of one fixture: the teardown gives up every child spawned with `spawn_with`,
+  puts `PATH` back and removes the batch files of the Windows tests, also when an assertion ended the
+  test early. So a test does not clean up after itself; it only has to undo, before its first
+  assertion, what would disturb the report, such as a redirected stdout.
 - *Pharo, without a child:* the twelve process backend messages (listed in [how it works](how-it-works.md)).
   `SPXFakeBackend` spawns `SPXFakeChild` objects that a test scripts — `writeStdout:`, `exitWith:`,
   `acceptAtMost:`, `breakStdin`, `postponeClosingStdin:` — and `SPXSteppedPoller` only moves when the
