@@ -27,7 +27,8 @@ endif()
 
 # The tests compile the backend in, so that they also run where the library is not on the search path.
 add_executable(spx_test_helper test/spx_test_helper.c)
-add_executable(spx_tests test/spx_tests.c ${SOURCES})
+add_executable(spx_tests test/spx_tests.c test/spx_fixture.c test/spx_process_tests.c test/spx_stream_tests.c
+               test/spx_program_tests.c ${SOURCES})
 target_include_directories(spx_tests PRIVATE include test)
 
 enable_testing()

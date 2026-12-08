@@ -10,7 +10,9 @@ c/include/subprocess_shim.h   the whole C interface
 c/src/spx_posix.c              macOS and Linux backend
 c/src/spx_win32.c              Windows backend
 c/src/spx_common.c             what the backends share
-c/test/spx_tests.c             tests of the C interface
+c/test/spx_tests.c             runs the tests of the C interface
+c/test/spx_*_tests.c           the tests, one file per suite
+c/test/spx_fixture.c           what the tests share: spawning, reading, the fixture
 c/test/spx_test_helper.c       the program the tests spawn
 c/test/greatest.h              the test framework (greatest 1.5.0, vendored)
 c/Makefile                    local build, macOS and Linux

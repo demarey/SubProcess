@@ -13,8 +13,10 @@ lib: $(LIB)
 $(LIB): $(SOURCES) include/subprocess_shim.h
 	$(CC) $(CFLAGS) -shared -o $@ $(SOURCES)
 
-$(BUILD)/spx_tests: test/spx_tests.c test/greatest.h $(SOURCES) include/subprocess_shim.h
-	$(CC) $(CFLAGS) -Itest -o $@ test/spx_tests.c $(SOURCES)
+TESTS = test/spx_tests.c test/spx_fixture.c test/spx_process_tests.c test/spx_stream_tests.c test/spx_program_tests.c
+
+$(BUILD)/spx_tests: $(TESTS) test/spx_fixture.h test/greatest.h $(SOURCES) include/subprocess_shim.h
+	$(CC) $(CFLAGS) -Itest -o $@ $(TESTS) $(SOURCES)
 
 $(BUILD)/spx_test_helper: test/spx_test_helper.c
 	$(CC) $(CFLAGS) -o $@ test/spx_test_helper.c
