@@ -541,13 +541,13 @@ SPXSubprocessLibrary >> exitHolders [
 
 { #category : 'private' }
 SPXSubprocessLibrary >> ensureLoaded [
-	"If I cannot be loaded, say so when the reason is a system I do not support. The system is only looked at after a failure, so that a version read wrongly can never keep a working system from being used."
+	"If I cannot be loaded, say why: a system I do not support, or no library to load. The system is only looked at after a failure, so that a version read wrongly can never keep a working system from being used."
 
 	[ self spx_abi_version ]
 		on: Error
 		do: [ :error |
 			SPXUnsupportedSystem signalIfUnsupported: OSPlatform current.
-			error pass ]
+			SPXLibraryNotFound signalFor: self libraryName because: error ]
 ]
 
 { #category : 'private - constants' }

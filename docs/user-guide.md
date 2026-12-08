@@ -319,7 +319,8 @@ All are subclasses of `SPXError`.
 | `SPXTimeout` | `runWithTimeout:` and the time was up |
 | `SPXBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
 | `SPXInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
-| `SPXLibraryVersionMismatch` | the C library next to the image is not the version this code expects |
+| `SPXLibraryNotFound` | no C library can be loaded: none next to the image and none shipped with the VM |
+| `SPXLibraryVersionMismatch` | the C library found is not the version this code expects |
 | `SPXUnsupportedSystem` | the C library cannot be loaded and the operating system is older than it needs, or of another kind |
 
 ## Text and encodings

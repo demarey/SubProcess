@@ -73,3 +73,14 @@ SPXSubprocessLibraryTest >> testWithoutALibraryNextToTheImageTheVMFindsItsOwn [
 		assert: (SPXSubprocessLibrary uniqueInstance libraryNamed: 'libspx_subprocess.dylib' in: FileSystem memory root)
 		equals: 'libspx_subprocess.dylib'
 ]
+
+{ #category : 'tests - finding the library' }
+SPXSubprocessLibraryTest >> testAMissingLibraryIsSignalledWithWhatToDo [
+
+	self
+		should: [ SPXMissingLibrary uniqueInstance ensureCompatible ]
+		raise: SPXLibraryNotFound
+		withExceptionDo: [ :error |
+			self assert: (error messageText includesSubstring: 'spx_missing').
+			self assert: (error messageText includesSubstring: 'Pharo VM that ships it') ]
+]
