@@ -563,7 +563,14 @@ int spx_close(spx_id stream, void *write_state_memory, int force, int *os_error)
 
 /* --- exit and stopping ------------------------------------------------- */
 
+/* spx_spawn only answers real handles. A negative one is a pseudo-handle: (HANDLE)-1 is the image's
+ * own process, which spx_kill would terminate. */
+static int is_process_handle(spx_id process) {
+    return process > 0;
+}
+
 int spx_poll_exit(spx_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
+    if (!is_process_handle(process)) return fail(os_error, ERROR_INVALID_HANDLE);
     DWORD code;
     DWORD state = WaitForSingleObject(as_handle(process), 0);
     if (state == WAIT_TIMEOUT) {
@@ -583,6 +590,7 @@ static int has_ended(HANDLE process) {
 
 /* Windows cannot ask a process without a window to stop: terminating is always forced. */
 int spx_kill(spx_id process, int *os_error) {
+    if (!is_process_handle(process)) return fail(os_error, ERROR_INVALID_HANDLE);
     if (TerminateProcess(as_handle(process), FORCED_EXIT_CODE)) return SPX_OK;
     DWORD error = GetLastError();
     return has_ended(as_handle(process)) ? SPX_OK : fail(os_error, error); /* it may have ended by itself */

@@ -3,7 +3,10 @@
  * The shim is stateless: it keeps nothing between two calls. Spawning hands the caller a process
  * identifier and a stream identifier per piped Stream; the caller holds them and passes them back.
  * So it is also the caller who must not use an identifier again once it was released or closed,
- * and who must not poll or signal a process whose exit was already reported (see spx_poll_exit). */
+ * and who must not poll or signal a process whose exit was already reported (see spx_poll_exit).
+ * A process identifier that spx_spawn cannot have answered (0, a negative one, or one outside the range
+ * of the platform's process identifiers) is refused with SPX_ERROR: EINVAL on POSIX,
+ * ERROR_INVALID_HANDLE on Windows. On POSIX it would otherwise reach every process or a process group. */
 #ifndef SUBPROCESS_SHIM_H
 #define SUBPROCESS_SHIM_H
 

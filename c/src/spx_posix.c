@@ -325,7 +325,14 @@ int spx_close(spx_id stream, void *write_state, int force, int *os_error) {
     return close((int)stream) < 0 ? fail(os_error, errno) : SPX_OK;
 }
 
+/* Only a positive pid names one process: -1 means every process, 0 and below a process group. An
+ * identifier outside the range of pid_t would become one of those once truncated. */
+static int is_process_id(spx_id process) {
+    return process > 0 && process <= INT_MAX;
+}
+
 int spx_poll_exit(spx_id process, int *exited, int *exit_code, int *term_signal, int *os_error) {
+    if (!is_process_id(process)) return fail(os_error, EINVAL);
     int status;
     pid_t reaped = waitpid((pid_t)process, &status, WNOHANG);
     if (reaped < 0) return fail(os_error, errno);
@@ -338,6 +345,7 @@ int spx_poll_exit(spx_id process, int *exited, int *exit_code, int *term_signal,
 }
 
 int spx_signal(spx_id process, int signal_number, int *os_error) {
+    if (!is_process_id(process)) return fail(os_error, EINVAL);
     return kill((pid_t)process, signal_number) < 0 ? fail(os_error, errno) : SPX_OK;
 }
 

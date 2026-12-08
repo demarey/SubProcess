@@ -538,6 +538,51 @@ static void sending_a_signal_is_not_supported(void) {
 }
 #endif
 
+/* Identifiers spx_spawn never answers. On POSIX they would reach every process (-1), the image's own
+ * process group (0, or 2^32 once truncated to a pid), or reap any child (waitpid(-1)); on Windows
+ * (HANDLE)-1 is the image's own process. Only calls that cannot harm anything are tried here: a
+ * regression must not make the test kill every process of the user. */
+static const spx_id bad_process_ids[] = {0, -1, -2, (spx_id)1 << 32, ((spx_id)1 << 32) - 1};
+#define BAD_PROCESS_ID_COUNT (sizeof bad_process_ids / sizeof *bad_process_ids)
+
+#ifdef _WIN32
+#define BAD_PROCESS_ID_ERROR ERROR_INVALID_HANDLE
+#else
+#define BAD_PROCESS_ID_ERROR EINVAL
+#endif
+
+static void polling_a_bad_process_identifier_is_refused(void) {
+    test_child *running = spawn_helper("sleep", "2000"); /* so that waitpid(-1) would have a child to look at */
+    ASSERT(running != NULL);
+    int refused = 1;
+    for (size_t i = 0; i < BAD_PROCESS_ID_COUNT; i++) {
+        int exited = 0, exit_code = 0, term_signal = 0, os_error = 0;
+        int outcome = spx_poll_exit(bad_process_ids[i], &exited, &exit_code, &term_signal, &os_error);
+        if (outcome != SPX_ERROR || os_error != BAD_PROCESS_ID_ERROR) {
+            printf("    polling %lld answered %d with error %d\n", (long long)bad_process_ids[i], outcome, os_error);
+            refused = 0;
+        }
+    }
+    spx_kill(running->process, &running->os_error);
+    release(running);
+    ASSERT(refused);
+}
+
+#ifndef _WIN32
+static void signalling_a_bad_process_identifier_is_refused(void) {
+    int refused = 1;
+    for (size_t i = 0; i < BAD_PROCESS_ID_COUNT; i++) {
+        int os_error = 0;
+        int outcome = spx_signal(bad_process_ids[i], 0, &os_error); /* signal 0 only checks; it delivers nothing */
+        if (outcome != SPX_ERROR || os_error != EINVAL) {
+            printf("    signalling %lld answered %d with error %d\n", (long long)bad_process_ids[i], outcome, os_error);
+            refused = 0;
+        }
+    }
+    ASSERT(refused);
+}
+#endif
+
 static void only_piped_streams_are_handed_to_the_caller(void) {
     test_child *child = spawn_with((spawn_options){.args = {"exit", "0"}, .wirings = {SPX_NULL, SPX_PIPE, SPX_INHERIT}});
     ASSERT(child != NULL);
@@ -603,6 +648,10 @@ int main(int argc, char **argv) {
     RUN(child_ends_with_the_given_signal);
     RUN(child_does_not_inherit_an_ignored_sigpipe);
     RUN(child_does_not_inherit_the_other_descriptors_of_the_spawner);
+#endif
+    RUN(polling_a_bad_process_identifier_is_refused);
+#ifndef _WIN32
+    RUN(signalling_a_bad_process_identifier_is_refused);
 #endif
     RUN(only_piped_streams_are_handed_to_the_caller);
     RUN(merged_stderr_is_not_handed_to_the_caller);

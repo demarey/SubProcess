@@ -116,6 +116,13 @@ exit status of processes spawned by other code in the VM. That call *reaps* the 
 is delivered exactly once and its pid is free for reuse. The Shim does not remember that it happened;
 `SPXChildProcess` does — it has the Exit Status — and stops asking and signalling from then on.
 
+The Shim trusts the identifiers it is given, with one exception. A pid of `-1` given to `kill` reaches
+every process of the user, and `0` or below reaches a process group, the image's own included. So
+`spx_poll_exit` and `spx_signal` (and with it `spx_terminate` and `spx_kill`) refuse with `EINVAL` any
+identifier that is not a positive `pid_t`, including those that would become `0` or `-1` once truncated
+to 32 bits. On Windows a negative handle is a pseudo-handle, `-1` being the image's own process, and is
+refused with `ERROR_INVALID_HANDLE`.
+
 A child released while still running would become a zombie when it ends, since nobody waits for it.
 `SubProcessLibrary` therefore keeps the process identifiers of released children and polls them on every later
 spawn or release, dropping the ones that have ended.
