@@ -699,6 +699,48 @@ SPXChildProcessTest >> testAChildThatCannotBeServicedIsGivenUpAndTheOthersCarryO
 	self assert: broken stdout atEnd
 ]
 
+{ #category : 'tests - failures' }
+SPXChildProcessTest >> testAChildGivenUpAfterAnErrorClosesItsStreamsAndReleasesItsProcess [
+	"Otherwise its pipes stay open in the image and, on macOS and Linux, it stays a zombie once it ends"
+
+	self spawn.
+	backend lastChild failReadingWith: 'Bad file descriptor'.
+	spawner poller tick.
+	self assert: backend lastChild hasStdinClosed.
+	self assert: backend lastChild hasStdoutClosed.
+	self assert: backend lastChild hasStderrClosed.
+	self assert: backend lastChild isReleased
+]
+
+{ #category : 'tests - failures' }
+SPXChildProcessTest >> testAChildGivenUpAfterItsExitWasSeenIsForgotten [
+	"The Shim reports an exit once: the process must not be handed back to be polled again"
+
+	self spawn.
+	backend lastChild endWithoutEndingOutputs: (SPXExitStatus exitCode: 0).
+	backend lastChild failReadingWith: 'Bad file descriptor'.
+	spawner poller tick.
+	self assert: backend lastChild isForgotten
+]
+
+{ #category : 'tests - failures' }
+SPXChildProcessTest >> testAChildGivenUpAfterAnErrorIsReleasedEvenWhenItsStreamsCannotBeClosed [
+
+	| child |
+	child := self spawn.
+	backend lastChild failReadingWith: 'Bad file descriptor'.
+	backend lastChild failClosingWith: 'Input/output error'.
+	spawner poller tick.
+	self assert: backend lastChild isReleased.
+	self deny: child isAttached.
+	self assert: child stdout atEnd.
+	self
+		should: [ child waitForExit ]
+		raise: SPXInvalidHandle
+		whoseDescriptionIncludes: 'Bad file descriptor'
+		description: 'the first error is the one kept'
+]
+
 { #category : 'tests - release' }
 SPXChildProcessTest >> testReleasingAChildWhoseExitWasSeenForgetsIt [
 	"The Shim reports an exit once: such a process must not be handed back to be polled again"

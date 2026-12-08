@@ -22,7 +22,8 @@ Class {
 		'postponedCloses',
 		'stdinBroken',
 		'stopRequests',
-		'released'
+		'released',
+		'closeFailure'
 	],
 	#category : 'Subprocess-Tests-Fakes',
 	#package : 'Subprocess-Tests',
@@ -225,6 +226,7 @@ SPXFakeChild >> close: aStreamNumber [
 SPXFakeChild >> closeNow: aStreamNumber [
 
 	self ensureOpen: aStreamNumber.
+	closeFailure ifNotNil: [ SPXError signal: closeFailure ].
 	closedStreams add: aStreamNumber
 ]
 
@@ -293,4 +295,11 @@ SPXFakeChild >> failReadingWith: aMessage [
 	"As when the operating system refuses a read"
 
 	readFailure := aMessage
+]
+
+{ #category : 'scripting' }
+SPXFakeChild >> failClosingWith: aMessage [
+	"As when the operating system refuses a close"
+
+	closeFailure := aMessage
 ]

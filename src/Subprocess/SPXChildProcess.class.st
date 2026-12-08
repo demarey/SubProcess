@@ -300,10 +300,15 @@ SPXChildProcess >> setIdentifiers: someChildIdentifiers backend: aProcessBackend
 
 { #category : 'servicing' }
 SPXChildProcess >> abandonBecause: anError [
-	"Sent by the Poller: servicing me failed. My identifiers cannot be trusted any more: forget them, and remember why."
+	"Sent by the Poller: servicing me failed. Remember why, and give back to the Shim what it still takes, so that neither my pipes nor my process are left behind."
 
-	failure := anError messageText.
-	self abandon
+	monitor critical: [
+		failure := anError messageText.
+		stdin giveUpFrom: backend.
+		stdout giveUpFrom: backend.
+		stderr giveUpFrom: backend.
+		self giveUpProcessDespiteErrors.
+		self detach ]
 ]
 
 { #category : 'private' }
@@ -328,4 +333,13 @@ SPXChildProcess >> wasStopped [
 	"Whether the image asked me to stop, with #terminate, #kill or #signal:, while I was running. It tells a stop from an exit of my own, which my Exit Status cannot: on Windows a stopped child exits with code 1, and on macOS and Linux a signal may come from anywhere. It says that the image asked, not that this ended me: I may have exited by myself just after."
 
 	^ stopped
+]
+
+{ #category : 'private' }
+SPXChildProcess >> giveUpProcessDespiteErrors [
+	"After an error the Shim may refuse my identifier too: nothing more can be done for me then"
+
+	[ self giveUpProcess ]
+		on: Error
+		do: [ :error | error return: nil ]
 ]

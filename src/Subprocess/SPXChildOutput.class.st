@@ -168,3 +168,12 @@ SPXChildOutput >> setStream: aStreamIdOrNil monitor: aMonitor [
 	monitor := aMonitor.
 	ended := stream isNil
 ]
+
+{ #category : 'servicing' }
+SPXChildOutput >> giveUpFrom: aProcessBackend [
+	"Nothing more will be read, and my stream may be broken: close it if the Shim still can, forget it either way"
+
+	[ self releaseFrom: aProcessBackend ]
+		on: Error
+		do: [ :error | self abandon ]
+]

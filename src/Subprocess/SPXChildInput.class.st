@@ -184,3 +184,12 @@ SPXChildInput >> setStream: aStreamIdOrNil poller: aPoller monitor: aMonitor [
 	monitor := aMonitor.
 	closed := stream isNil
 ]
+
+{ #category : 'servicing' }
+SPXChildInput >> giveUpFrom: aProcessBackend [
+	"Nothing more will be written, and my stream may be broken: close it if the Shim still can, forget it either way"
+
+	[ self releaseFrom: aProcessBackend ]
+		on: Error
+		do: [ :error | self abandon ]
+]

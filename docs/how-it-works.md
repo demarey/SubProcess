@@ -274,9 +274,13 @@ per call was measured about a third slower, because a byte array handed to C get
 child was rejected: no faster, and it would lean on the child's monitor and put an FFI detail in the
 domain objects. The class comment of `SubProcessLibrary` records this.
 
-An error while servicing one child does not stop the Poller. That child is given up: the image
-detaches from it without touching the Shim again, and the reason is kept in the message of the
-`SPXInvalidHandle` it signals from then on. The other children carry on.
+An error while servicing one child does not stop the Poller. That child is given up, as `release` gives
+one up: its piped streams are closed, and its process is released, or forgotten if its exit was
+already reported, so that it stays neither a zombie nor a set of open pipes in the image. A step the
+Shim refuses is skipped, and the image detaches from the child anyway. The reason is kept in the
+message of the `SPXInvalidHandle` it signals from then on. The other children carry on. Only the
+children of an earlier image session are detached without touching the Shim, because their
+identifiers then belong to someone else.
 
 Callbacks (`onStdout:`, `onStderr:`, `onExit:`) do not run in the Poller. Each child has an
 `SPXDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
