@@ -80,7 +80,7 @@ SPXCommandTest >> testACommandIsConfiguredWithACascade [
 		mergeStderr;
 		showConsole.
 	self assert: command arguments equals: #( 'log' ).
-	self assert: command workingDirectory equals: '/tmp'.
+	self assert: command workingDirectory equals: '/tmp' asFileReference fullName.
 	self assert: command stdinWiring equals: SPXStreamWiring null.
 	self assert: command stderrWiring equals: SPXStreamWiring inherit.
 	self assert: command mergesStderr.
@@ -102,7 +102,7 @@ SPXCommandTest >> testWorkingDirectoryAcceptsAFileReference [
 
 	| command |
 	command := (SPXCommand program: 'git') workingDirectory: '/tmp' asFileReference.
-	self assert: command workingDirectory equals: '/tmp'
+	self assert: command workingDirectory equals: '/tmp' asFileReference fullName
 ]
 
 { #category : 'tests' }
