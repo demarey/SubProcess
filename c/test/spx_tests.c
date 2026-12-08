@@ -549,6 +549,55 @@ static void cmd_runs_a_command_line_given_verbatim(void) {
     ASSERT(stdout_equals(spawn_with(options), "\"x y\"\r\n"));
 }
 
+/* The image may write from one native thread and close from another. A write in flight stays pending
+ * while the thread that started it lives, so the forced close must cancel it from any thread. */
+typedef struct {
+    test_child *child;
+    HANDLE filled;   /* set once a write is in flight */
+    HANDLE finished; /* set by the test: the writing thread may end */
+    int outcome;
+} stdin_job;
+
+static DWORD WINAPI fill_stdin_and_stay(LPVOID argument) {
+    stdin_job *job = argument;
+    static char chunk[65536];
+    int outcome = 0;
+    for (int attempt = 0; attempt < 1000 && outcome >= 0; attempt++)
+        outcome = spx_write(job->child->streams[SPX_STDIN], job->child->write_state, chunk, sizeof chunk, &job->child->os_error);
+    job->outcome = outcome;
+    SetEvent(job->filled);
+    WaitForSingleObject(job->finished, INFINITE);
+    return 0;
+}
+
+static DWORD WINAPI force_close_stdin(LPVOID argument) {
+    stdin_job *job = argument;
+    job->outcome = spx_close(job->child->streams[SPX_STDIN], job->child->write_state, 1, &job->child->os_error);
+    return 0;
+}
+
+static void forced_close_cancels_a_write_started_by_another_thread(void) {
+    stdin_job job = {spawn_helper("sleep", "5000"), CreateEventW(NULL, TRUE, FALSE, NULL), CreateEventW(NULL, TRUE, FALSE, NULL), 0};
+    ASSERT(job.child != NULL);
+    HANDLE writer = CreateThread(NULL, 0, fill_stdin_and_stay, &job, 0, NULL);
+    WaitForSingleObject(job.filled, INFINITE);
+    int write_outcome = job.outcome;
+    HANDLE closer = CreateThread(NULL, 0, force_close_stdin, &job, 0, NULL);
+    int closed_in_time = WaitForSingleObject(closer, 2000) == WAIT_OBJECT_0;
+    SetEvent(job.finished);
+    WaitForSingleObject(closer, INFINITE);
+    WaitForSingleObject(writer, INFINITE);
+    job.child->streams[SPX_STDIN] = SPX_NO_STREAM;
+    release(job.child);
+    CloseHandle(writer);
+    CloseHandle(closer);
+    CloseHandle(job.filled);
+    CloseHandle(job.finished);
+    ASSERT_INT(SPX_WOULD_BLOCK, write_outcome);
+    ASSERT(closed_in_time);
+    ASSERT_INT(SPX_OK, job.outcome);
+}
+
 static void sending_a_signal_is_not_supported(void) {
     test_child *child = spawn_helper("sleep", "100");
     ASSERT(child != NULL);
@@ -662,6 +711,7 @@ int main(int argc, char **argv) {
     RUN(program_is_found_without_its_extension);
     RUN(sending_a_signal_is_not_supported);
     RUN(cmd_runs_a_command_line_given_verbatim);
+    RUN(forced_close_cancels_a_write_started_by_another_thread);
     RUN(program_searched_in_path_is_never_a_batch_file);
     RUN(batch_file_named_explicitly_is_refused);
 #else

@@ -543,10 +543,11 @@ int spx_write(spx_id stream, void *write_state_memory, const void *bytes, int co
     return start_write(pipe, state, bytes, (DWORD)count, os_error);
 }
 
-/* Stops the write in flight and waits until the operating system no longer uses its memory. */
+/* Stops the write in flight and waits until the operating system no longer uses its memory.
+ * CancelIo would only cancel a write started by the calling thread: the image may close from another. */
 static void drop_write_in_flight(HANDLE pipe, write_state *state) {
     DWORD written;
-    CancelIo(pipe);
+    CancelIoEx(pipe, &state->overlapped);
     GetOverlappedResult(pipe, &state->overlapped, &written, TRUE);
     state->in_flight = 0;
 }
