@@ -102,6 +102,36 @@ static void set_own_env(const char *name, const char *value) {
 #endif
 }
 
+/* A test that changes PATH puts it back before it asserts: the tests after it look programs up in
+ * the real one, cmd.exe for instance. On Windows the wide one is kept, which a narrow copy could garble. */
+#ifdef _WIN32
+static wchar_t *saved_path;
+
+static void save_own_path(void) {
+    const wchar_t *path = _wgetenv(L"PATH");
+    saved_path = _wcsdup(path ? path : L"");
+}
+
+static void restore_own_path(void) {
+    _wputenv_s(L"PATH", saved_path);
+    free(saved_path);
+}
+#else
+static char *saved_path;
+
+static void save_own_path(void) {
+    const char *path = getenv("PATH");
+    if (!path) path = "";
+    saved_path = malloc(strlen(path) + 1);
+    strcpy(saved_path, path);
+}
+
+static void restore_own_path(void) {
+    setenv("PATH", saved_path, 1);
+    free(saved_path);
+}
+#endif
+
 static int wait_for_exit(test_child *child, int *exit_code, int *term_signal) {
     for (int idle_ms = 0; idle_ms < MAX_IDLE_MS; idle_ms++) {
         int exited = 0;
@@ -302,8 +332,11 @@ static void bare_program_name_is_searched_in_path(void) {
     ASSERT(last_separator != helper);
     snprintf(directory, sizeof directory, "%.*s", (int)(last_separator - helper), helper);
     snprintf(name, sizeof name, "%s", last_separator + 1);
+    save_own_path();
     set_own_env("PATH", directory);
-    ASSERT(stdout_equals(spawn_with((spawn_options){.program = name, .args = {"args", "found"}}), "[found]"));
+    int found = stdout_equals(spawn_with((spawn_options){.program = name, .args = {"args", "found"}}), "[found]");
+    restore_own_path();
+    ASSERT(found);
 }
 
 static void null_wired_streams_are_not_readable_and_do_not_stall_the_child(void) {
@@ -520,8 +553,10 @@ static int spawn_fails_with(const char *program, int expected_error) {
 /* Each test removes its files before asserting: a failed assertion returns at once. */
 static void program_searched_in_path_is_never_a_batch_file(void) {
     create_batch_files();
+    save_own_path();
     _wputenv_s(L"PATH", batch_directory());
     int refused = spawn_fails_with("spx-only-batch", ERROR_FILE_NOT_FOUND);
+    restore_own_path();
     remove_batch_files();
     ASSERT(refused);
 }
