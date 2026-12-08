@@ -72,7 +72,7 @@ Metacello new
 
 Loading downloads the shim for your platform from the releases of this repository and puts it next to the
 image, unless a library is already there. To build it yourself instead, see below and copy
-`libsubprocess_shim.dylib`, `libsubprocess_shim.so` or `subprocess_shim.dll` next to the image.
+`libspx_subprocess.dylib`, `libspx_subprocess.so` or `spx_subprocess.dll` next to the image.
 
 ## Building and testing the shim
 

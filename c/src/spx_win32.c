@@ -5,7 +5,7 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0600
 #endif
-#include "subprocess_shim.h"
+#include "spx_subprocess.h"
 
 #include <stdio.h>
 #include <stdlib.h>

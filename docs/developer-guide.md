@@ -6,7 +6,7 @@ is in [CONTEXT.md](../CONTEXT.md).
 ## Layout
 
 ```
-c/include/subprocess_shim.h   the whole C interface
+c/include/spx_subprocess.h   the whole C interface
 c/src/spx_posix.c              macOS and Linux backend
 c/src/spx_win32.c              Windows backend
 c/src/spx_common.c             what the backends share
@@ -49,7 +49,7 @@ On macOS and Linux, with only a C compiler:
 make -C c test lib
 ```
 
-That builds into `build/`, runs the C tests, and produces `libsubprocess_shim.dylib` or `.so`.
+That builds into `build/`, runs the C tests, and produces `libspx_subprocess.dylib` or `.so`.
 
 On any platform with CMake (the only way on Windows):
 
@@ -61,7 +61,7 @@ From macOS or Linux, the Windows backend can at least be compiled with MinGW, wh
 mistakes before CI does:
 
 ```bash
-x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/subprocess_shim.dll c/src/spx_win32.c c/src/spx_common.c
+x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/spx_subprocess.dll c/src/spx_win32.c c/src/spx_common.c
 ```
 
 Warnings are errors in every build.
@@ -84,7 +84,7 @@ the exit code is non-zero if any test failed.
 the helper, otherwise the end-to-end tests are skipped:
 
 ```bash
-cp build/libsubprocess_shim.dylib /path/to/image/directory/
+cp build/libspx_subprocess.dylib /path/to/image/directory/
 SPX_TEST_HELPER=$PWD/build/spx_test_helper pharo /path/to/Pharo.image st scripts/run-pharo-tests.st
 ```
 
@@ -108,7 +108,7 @@ production code without a test that needed it, in C as in Pharo.
 
 **Test at the agreed seams, not inside.**
 
-- *C:* the functions of `subprocess_shim.h`. Tests spawn the helper program and observe it only
+- *C:* the functions of `spx_subprocess.h`. Tests spawn the helper program and observe it only
   through that interface. Static functions are never tested directly. Every test runs between the
   setup and teardown of one fixture: the teardown gives up every child spawned with `spawn_with`,
   puts `PATH` back and removes the batch files of the Windows tests, also when an assertion ended the
@@ -154,7 +154,7 @@ Add a mode when a test needs a child behaviour that none of these gives.
 ## Changing the C interface
 
 1. Write the failing C test.
-2. Declare the function in `subprocess_shim.h`, with a comment that says what each outcome means.
+2. Declare the function in `spx_subprocess.h`, with a comment that says what each outcome means.
 3. Implement it in **both** backends. If one platform cannot do it, it still exists there and answers
    `SPX_ERROR`, like `spx_signal` on Windows.
 4. Keep it stateless: a function takes the identifiers it needs and reports its error through an
@@ -187,7 +187,7 @@ The Pharo code downloads the binary of the release named by `SubProcessLibrary c
 1. Set `releaseVersion` to the new version, for example `'0.2.0'`.
 2. Commit, then tag `v0.2.0` and push the tag.
 3. CI builds and tests each platform and attaches the binaries to the release, named
-   `subprocess_shim-<family>-<processor>.<extension>` — for example `subprocess_shim-unix-x64.so`,
+   `spx_subprocess-<family>-<processor>.<extension>` — for example `spx_subprocess-unix-x64.so`,
    where the family is Pharo's `OSPlatform current family` in lower case.
 
 The tag and `releaseVersion` must agree, or loading the baseline looks for binaries that do not

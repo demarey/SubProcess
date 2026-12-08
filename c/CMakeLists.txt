@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(subprocess_shim C)
+project(spx_subprocess C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -18,11 +18,11 @@ else()
   add_compile_options(-Wall -Wextra -Werror)
 endif()
 
-# The library the Pharo image loads. On Windows it is named subprocess_shim.dll, without "lib".
-add_library(subprocess_shim SHARED ${SOURCES})
-target_include_directories(subprocess_shim PUBLIC include)
+# The library the Pharo image loads. On Windows it is named spx_subprocess.dll, without "lib".
+add_library(spx_subprocess SHARED ${SOURCES})
+target_include_directories(spx_subprocess PUBLIC include)
 if(WIN32)
-  set_target_properties(subprocess_shim PROPERTIES PREFIX "")
+  set_target_properties(spx_subprocess PROPERTIES PREFIX "")
 endif()
 
 # The tests compile the backend in, so that they also run where the library is not on the search path.

@@ -30,8 +30,8 @@ SPXLibraryInstallerTest >> setUp [
 SPXLibraryInstallerTest >> testDownloadsTheLibraryOfThePlatformNextToTheImage [
 
 	self install: (SPXLibraryInstaller platform: MacOSXPlatform new architecture: 'arm64' version: '1.2.0').
-	self assert: downloads asArray equals: #( 'https://github.com/demarey/CSubProcess/releases/download/v1.2.0/subprocess_shim-macosx-arm64.dylib' ).
-	self assert: (directory / 'libsubprocess_shim.dylib') exists
+	self assert: downloads asArray equals: #( 'https://github.com/demarey/CSubProcess/releases/download/v1.2.0/spx_subprocess-macosx-arm64.dylib' ).
+	self assert: (directory / 'libspx_subprocess.dylib') exists
 ]
 
 { #category : 'tests' }
@@ -40,19 +40,19 @@ SPXLibraryInstallerTest >> testEachPlatformHasItsOwnLibrary [
 	| linux windows |
 	linux := SPXLibraryInstaller platform: UnixPlatform new architecture: 'x86_64' version: '1.2.0'.
 	windows := SPXLibraryInstaller platform: WinPlatform new architecture: 'aarch64' version: '1.2.0'.
-	self assert: linux assetName equals: 'subprocess_shim-unix-x64.so'.
-	self assert: linux libraryFileName equals: 'libsubprocess_shim.so'.
-	self assert: windows assetName equals: 'subprocess_shim-windows-arm64.dll'.
-	self assert: windows libraryFileName equals: 'subprocess_shim.dll'
+	self assert: linux assetName equals: 'spx_subprocess-unix-x64.so'.
+	self assert: linux libraryFileName equals: 'libspx_subprocess.so'.
+	self assert: windows assetName equals: 'spx_subprocess-windows-arm64.dll'.
+	self assert: windows libraryFileName equals: 'spx_subprocess.dll'
 ]
 
 { #category : 'tests' }
 SPXLibraryInstallerTest >> testKeepsALibraryThatIsAlreadyThere [
 
-	(directory / 'libsubprocess_shim.so') writeStreamDo: [ :stream | stream nextPutAll: 'mine' ].
+	(directory / 'libspx_subprocess.so') writeStreamDo: [ :stream | stream nextPutAll: 'mine' ].
 	self install: (SPXLibraryInstaller platform: UnixPlatform new architecture: 'x86_64' version: '1.2.0').
 	self assert: downloads isEmpty.
-	self assert: (directory / 'libsubprocess_shim.so') contents equals: 'mine'
+	self assert: (directory / 'libspx_subprocess.so') contents equals: 'mine'
 ]
 
 { #category : 'tests' }

@@ -32,7 +32,7 @@ then done in Pharo, with ordinary monitors, and suspends only the Pharo Process 
 │ your code ◀──wait── SPXChildProcess ◀─service─ SPXPoller (one Pharo Process)
 │                        │  stdin / stdout / stderr          │
 │                        ▼                                   ▼
-│                     SubProcessLibrary  ── UFFI, same thread ──▶ subprocess_shim ──▶ pipes, child
+│                     SubProcessLibrary  ── UFFI, same thread ──▶ spx_subprocess ──▶ pipes, child
 └──────────────────────────────────────────────┘
 ```
 
@@ -43,7 +43,7 @@ The decisions that are hard to reverse are recorded as ADRs:
 
 ## The C interface
 
-The whole interface is [subprocess_shim.h](../c/include/subprocess_shim.h): thirteen functions.
+The whole interface is [spx_subprocess.h](../c/include/spx_subprocess.h): thirteen functions.
 
 | Function | Purpose |
 |---|---|

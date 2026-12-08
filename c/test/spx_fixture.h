@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "subprocess_shim.h"
+#include "spx_subprocess.h"
 
 #ifdef _WIN32
 #include <windows.h>

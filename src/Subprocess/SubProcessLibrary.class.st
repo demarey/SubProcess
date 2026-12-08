@@ -1,5 +1,5 @@
 "
-I am the process backend the image really uses: I call the Shim, the C library `subprocess_shim` that performs the operating-system calls. I am the only class that knows its functions (see c/include/subprocess_shim.h); everybody else talks to me in terms of Commands, identifiers, bytes and Exit Statuses, through the messages of my protocol 'process backend'. SPXFakeBackend understands the same messages for the tests.
+I am the process backend the image really uses: I call the Shim, the C library `spx_subprocess` that performs the operating-system calls. I am the only class that knows its functions (see c/include/spx_subprocess.h); everybody else talks to me in terms of Commands, identifiers, bytes and Exit Statuses, through the messages of my protocol 'process backend'. SPXFakeBackend understands the same messages for the tests.
 
 None of my calls ever waits, so calling me never freezes the image.
 
@@ -115,7 +115,7 @@ SubProcessLibrary >> lastErrorMessage [
 { #category : 'accessing - platform' }
 SubProcessLibrary >> macLibraryName [
 
-	^ 'libsubprocess_shim.dylib'
+	^ 'libspx_subprocess.dylib'
 ]
 
 { #category : 'private - constants' }
@@ -332,13 +332,13 @@ SubProcessLibrary >> success [
 { #category : 'accessing - platform' }
 SubProcessLibrary >> unixLibraryName [
 
-	^ 'libsubprocess_shim.so'
+	^ 'libspx_subprocess.so'
 ]
 
 { #category : 'accessing - platform' }
 SubProcessLibrary >> win32LibraryName [
 
-	^ 'subprocess_shim.dll'
+	^ 'spx_subprocess.dll'
 ]
 
 { #category : 'private - constants' }

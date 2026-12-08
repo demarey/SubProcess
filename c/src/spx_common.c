@@ -1,5 +1,5 @@
 /* What every backend shares. */
-#include "subprocess_shim.h"
+#include "spx_subprocess.h"
 
 int spx_abi_version(void) {
     return SPX_ABI_VERSION;

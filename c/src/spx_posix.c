@@ -1,6 +1,6 @@
 /* POSIX backend (macOS, Linux). A process identifier is the pid, a stream identifier the file descriptor. */
 #define _GNU_SOURCE
-#include "subprocess_shim.h"
+#include "spx_subprocess.h"
 
 #include <errno.h>
 #include <fcntl.h>

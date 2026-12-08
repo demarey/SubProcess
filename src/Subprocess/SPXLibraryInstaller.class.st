@@ -33,7 +33,7 @@ SPXLibraryInstaller class >> platform: aPlatform architecture: anArchitectureNam
 SPXLibraryInstaller >> assetName [
 	"The name of my binary among the files of a release"
 
-	^ 'subprocess_shim-' , platform family asLowercase , '-' , self processorName , '.' , (self libraryFileName copyAfterLast: $.)
+	^ 'spx_subprocess-' , platform family asLowercase , '-' , self processorName , '.' , (self libraryFileName copyAfterLast: $.)
 ]
 
 { #category : 'private' }

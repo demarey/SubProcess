@@ -23,8 +23,8 @@ Metacello new
 	load.
 ```
 
-Subprocess needs a small C library next to the image: `libsubprocess_shim.dylib` on macOS,
-`libsubprocess_shim.so` on Linux, `subprocess_shim.dll` on Windows. Loading the baseline downloads
+Subprocess needs a small C library next to the image: `libspx_subprocess.dylib` on macOS,
+`libspx_subprocess.so` on Linux, `spx_subprocess.dll` on Windows. Loading the baseline downloads
 the one for your machine from the releases of the repository. If that fails — no network, no release
 for your platform — loading still succeeds and tells you so; build the library yourself (see the
 [developer guide](developer-guide.md#building-the-shim)) and copy it next to the image.

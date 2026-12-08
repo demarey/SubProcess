@@ -12,13 +12,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15,         system: macosx,  processor: arm64, library: libsubprocess_shim.dylib, extension: dylib }
-          - { os: macos-15-intel,   system: macosx,  processor: x64,   library: libsubprocess_shim.dylib, extension: dylib }
-          - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libsubprocess_shim.so,    extension: so }
+          - { os: macos-15,         system: macosx,  processor: arm64, library: libspx_subprocess.dylib, extension: dylib }
+          - { os: macos-15-intel,   system: macosx,  processor: x64,   library: libspx_subprocess.dylib, extension: dylib }
+          - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libspx_subprocess.so,    extension: so }
           # Disabled for now: get.pharo.org has no stable Pharo 14 VM for Linux arm64
           # (pharo-vm-Linux-aarch64-stable.zip answers 404), so the Pharo tests cannot run.
-          # - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libsubprocess_shim.so,    extension: so }
-          - { os: windows-latest,   system: windows, processor: x64,   library: subprocess_shim.dll,      extension: dll }
+          # - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libspx_subprocess.so,    extension: so }
+          - { os: windows-latest,   system: windows, processor: x64,   library: spx_subprocess.dll,      extension: dll }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -51,12 +51,12 @@ jobs:
             ./pharo Pharo.image st ../scripts/run-pharo-tests.st
 
       - name: Name the release binary
-        run: cp out/${{ matrix.library }} subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
+        run: cp out/${{ matrix.library }} spx_subprocess-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}
-          path: subprocess_shim-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
+          name: spx_subprocess-${{ matrix.system }}-${{ matrix.processor }}
+          path: spx_subprocess-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -70,4 +70,4 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: subprocess_shim-*
+          files: spx_subprocess-*

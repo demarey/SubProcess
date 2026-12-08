@@ -7,8 +7,8 @@
  * A process identifier that spx_spawn cannot have answered (0, a negative one, or one outside the range
  * of the platform's process identifiers) is refused with SPX_ERROR: EINVAL on POSIX,
  * ERROR_INVALID_HANDLE on Windows. On POSIX it would otherwise reach every process or a process group. */
-#ifndef SUBPROCESS_SHIM_H
-#define SUBPROCESS_SHIM_H
+#ifndef SPX_SUBPROCESS_H
+#define SPX_SUBPROCESS_H
 
 #include <stdint.h>
 
