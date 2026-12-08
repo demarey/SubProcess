@@ -64,7 +64,13 @@ mistakes before CI does:
 x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -Ic/include -shared -o build/spx_subprocess.dll c/src/spx_win32.c c/src/spx_common.c
 ```
 
-Warnings are errors in every build.
+Warnings are errors in every standalone build.
+
+The CMake project can also be built inside another one with `add_subdirectory(c)`, as the Pharo VM
+does. There, warnings are not errors, the library goes to the parent's output directory, and two
+options choose what else is built: `SPX_BUILD_TESTS` builds `spx_tests` (default ON on its own, OFF
+as a subproject) and `SPX_BUILD_TEST_HELPER` builds `spx_test_helper` (default: `SPX_BUILD_TESTS`).
+The test programs always stay in the project's own build directory.
 
 ## Running the tests
 
