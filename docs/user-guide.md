@@ -29,7 +29,8 @@ the one for your machine from the releases of the repository. If that fails — 
 for your platform — loading still succeeds and tells you so; build the library yourself (see the
 [developer guide](developer-guide.md#building-the-shim)) and copy it next to the image.
 
-A library that is already next to the image is never replaced.
+A library that is already next to the image is never replaced, and it is used in place of one the VM
+ships: copy a library you built next to the image to try it.
 
 The library needs macOS 10.15, Linux with glibc 2.29, or Windows 10, or later. On an older system
 it cannot be loaded, and the first spawn signals `SPXUnsupportedSystem` with what is needed and what is

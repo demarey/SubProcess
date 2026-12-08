@@ -115,7 +115,7 @@ SPXSubprocessLibrary >> lastErrorMessage [
 { #category : 'accessing - platform' }
 SPXSubprocessLibrary >> macLibraryName [
 
-	^ 'libspx_subprocess.dylib'
+	^ self libraryNamed: 'libspx_subprocess.dylib'
 ]
 
 { #category : 'private - constants' }
@@ -332,13 +332,13 @@ SPXSubprocessLibrary >> success [
 { #category : 'accessing - platform' }
 SPXSubprocessLibrary >> unixLibraryName [
 
-	^ 'libspx_subprocess.so'
+	^ self libraryNamed: 'libspx_subprocess.so'
 ]
 
 { #category : 'accessing - platform' }
 SPXSubprocessLibrary >> win32LibraryName [
 
-	^ 'spx_subprocess.dll'
+	^ self libraryNamed: 'spx_subprocess.dll'
 ]
 
 { #category : 'private - constants' }
@@ -554,4 +554,22 @@ SPXSubprocessLibrary >> ensureLoaded [
 SPXSubprocessLibrary >> verbatimArgumentsFlag [
 
 	^ 4
+]
+
+{ #category : 'accessing - platform' }
+SPXSubprocessLibrary >> libraryNamed: aFileName [
+	"A library next to the image overrides the one the VM ships"
+
+	^ self libraryNamed: aFileName in: Smalltalk imageDirectory
+]
+
+{ #category : 'accessing - platform' }
+SPXSubprocessLibrary >> libraryNamed: aFileName in: aDirectory [
+	"The path of the file in aDirectory if it is there. Otherwise its bare name, which the VM looks up among the libraries it ships: Plugins/ in the macOS bundle, lib/ on Linux, next to the executable on Windows."
+
+	| file |
+	file := aDirectory / aFileName.
+	^ file exists
+		  ifTrue: [ file fullName ]
+		  ifFalse: [ aFileName ]
 ]

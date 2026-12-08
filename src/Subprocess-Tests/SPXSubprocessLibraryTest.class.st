@@ -53,3 +53,23 @@ SPXSubprocessLibraryTest >> testShowingTheConsoleIsSpawnFlagTwo [
 
 	self assert: (self flagsOf: (self tool showConsole; yourself)) equals: 2
 ]
+
+{ #category : 'tests - finding the library' }
+SPXSubprocessLibraryTest >> testALibraryNextToTheImageIsUsedByItsPath [
+	"It overrides the one the VM ships, so that a library built locally can be tried"
+
+	| directory |
+	directory := FileSystem memory root.
+	(directory / 'libspx_subprocess.dylib') writeStreamDo: [ :stream | stream nextPutAll: 'built here' ].
+	self
+		assert: (SPXSubprocessLibrary uniqueInstance libraryNamed: 'libspx_subprocess.dylib' in: directory)
+		equals: (directory / 'libspx_subprocess.dylib') fullName
+]
+
+{ #category : 'tests - finding the library' }
+SPXSubprocessLibraryTest >> testWithoutALibraryNextToTheImageTheVMFindsItsOwn [
+
+	self
+		assert: (SPXSubprocessLibrary uniqueInstance libraryNamed: 'libspx_subprocess.dylib' in: FileSystem memory root)
+		equals: 'libspx_subprocess.dylib'
+]

@@ -88,6 +88,9 @@ cp build/libspx_subprocess.dylib /path/to/image/directory/
 SPX_TEST_HELPER=$PWD/build/spx_test_helper pharo /path/to/Pharo.image st scripts/run-pharo-tests.st
 ```
 
+The copy next to the image wins over a library the VM ships (`SPXSubprocessLibrary>>libraryNamed:`);
+without one, the image loads the VM's.
+
 The script loads the code from the working directory (or from `SPX_REPOSITORY`), runs every test and
 does not save the image. In the image itself, run the `Subprocess-Tests` package from the test
 runner; start Pharo with `SPX_TEST_HELPER` set to include the end-to-end tests.

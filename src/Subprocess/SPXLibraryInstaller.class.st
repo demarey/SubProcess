@@ -68,9 +68,9 @@ SPXLibraryInstaller >> ensureInstalledIn: aDirectory downloadingWith: aBlock [
 
 { #category : 'accessing' }
 SPXLibraryInstaller >> libraryFileName [
-	"As SPXSubprocessLibrary names it for my platform"
+	"As SPXSubprocessLibrary names it for my platform. It answers a path when a library is already next to the image: only the file name counts here."
 
-	^ platform ffiLibraryName: SPXSubprocessLibrary uniqueInstance
+	^ (platform ffiLibraryName: SPXSubprocessLibrary uniqueInstance) asFileReference basename
 ]
 
 { #category : 'private' }
