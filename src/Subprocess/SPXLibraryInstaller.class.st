@@ -20,7 +20,7 @@ Class {
 SPXLibraryInstaller class >> current [
 	"The installer for the machine and the code of this image"
 
-	^ self platform: OSPlatform current architecture: Smalltalk vm architectureName version: SubProcessLibrary releaseVersion
+	^ self platform: OSPlatform current architecture: Smalltalk vm architectureName version: SPXSubprocessLibrary releaseVersion
 ]
 
 { #category : 'instance creation' }
@@ -68,9 +68,9 @@ SPXLibraryInstaller >> ensureInstalledIn: aDirectory downloadingWith: aBlock [
 
 { #category : 'accessing' }
 SPXLibraryInstaller >> libraryFileName [
-	"As SubProcessLibrary names it for my platform"
+	"As SPXSubprocessLibrary names it for my platform"
 
-	^ platform ffiLibraryName: SubProcessLibrary uniqueInstance
+	^ platform ffiLibraryName: SPXSubprocessLibrary uniqueInstance
 ]
 
 { #category : 'private' }

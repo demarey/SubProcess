@@ -34,7 +34,7 @@ Each package groups its classes in tags:
 | `Subprocess` | Commands | what you describe and what you get back: `SPXCommand`, the Stream Wirings, `SPXResult`, `SPXExitStatus` |
 | | Children | a running child and its Streams: `SPXChildProcess`, `SPXChildInput`, `SPXChildOutput`, text reading, sinks, the callback queue |
 | | Servicing | what keeps children up to date: `SPXSpawner`, `SPXPoller`, `SPXMonitor` |
-| | Backend | the binding to the C library: `SubProcessLibrary`, its spawn arguments, its installer, system versions |
+| | Backend | the binding to the C library: `SPXSubprocessLibrary`, its spawn arguments, its installer, system versions |
 | | Errors | `SPXError` and its subclasses |
 | `Subprocess-Tests` | Tests | the test classes |
 | | Fakes | what tests use in place of the real thing: `SPXFakeBackend`, `SPXFakeChild`, `SPXFakeStream`, `SPXFakePlatform`, `SPXSteppedPoller` |
@@ -129,7 +129,7 @@ that the two fit together.
 `CONTEXT.md` and add to it when a new concept appears. Prefer a new class to a flag: Stream wirings
 and output sinks are class hierarchies, not `ifTrue:` chains. Platform differences belong on Pharo's
 own `OSPlatform` classes as extension methods prefixed `subprocess`, and library file names in
-`SubProcessLibrary`, where `FFILibrary` expects them.
+`SPXSubprocessLibrary`, where `FFILibrary` expects them.
 
 **Record decisions that are hard to reverse** as a short ADR in `docs/adr/`.
 
@@ -159,10 +159,10 @@ Add a mode when a test needs a child behaviour that none of these gives.
    `SPX_ERROR`, like `spx_signal` on Windows.
 4. Keep it stateless: a function takes the identifiers it needs and reports its error through an
    `os_error` argument. No static variables, nothing allocated that outlives the call.
-5. Bump `SPX_ABI_VERSION` in the header and `SubProcessLibrary class>>abiVersion` together whenever a
+5. Bump `SPX_ABI_VERSION` in the header and `SPXSubprocessLibrary class>>abiVersion` together whenever a
    signature or a constant changes. The image refuses a library with another version instead of
    crashing in it.
-6. Bind it in `SubProcessLibrary`: one `sp_...` method holding the `ffiCall:`, and a process backend message that turns
+6. Bind it in `SPXSubprocessLibrary`: one `sp_...` method holding the `ffiCall:`, and a process backend message that turns
    outcomes into objects and errors. Identifiers are `int64` in the signatures. Add the same message
    to `SPXFakeBackend`.
 
@@ -178,11 +178,11 @@ And the rules the caller follows. Each has one owner in Pharo, and the fake back
 
 - **Never poll or signal a process whose exit was reported** — `SPXChildProcess`.
 - **Close each stream once** — `SPXChildInput` and `SPXChildOutput`, each for its own.
-- **Keep polling released processes** until they have ended — `SubProcessLibrary`.
+- **Keep polling released processes** until they have ended — `SPXSubprocessLibrary`.
 
 ## Releasing
 
-The Pharo code downloads the binary of the release named by `SubProcessLibrary class>>releaseVersion`.
+The Pharo code downloads the binary of the release named by `SPXSubprocessLibrary class>>releaseVersion`.
 
 1. Set `releaseVersion` to the new version, for example `'0.2.0'`.
 2. Commit, then tag `v0.2.0` and push the tag.
@@ -216,7 +216,7 @@ Expect the first CI run to find problems in the last four.
 - **`SPXUnsupportedSystem`.** The library could not be loaded and the system is below the minimum its
   platform class answers in `subprocessMinimumSystem`. Raise those minimums when the C code starts
   using a newer system function, or when the released binaries are built on a newer system.
-- **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SubProcessLibrary` still matches
+- **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SPXSubprocessLibrary` still matches
   the header, and that `abiVersion` was bumped with it.
 - **A C test fails only sometimes.** Suspect the test's own waiting first: the fixtures give a child
   that makes no progress five seconds (`MAX_IDLE_MS`).

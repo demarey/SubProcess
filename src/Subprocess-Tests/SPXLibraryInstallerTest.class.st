@@ -61,5 +61,5 @@ SPXLibraryInstallerTest >> testThereIsAnInstallerForThisImage [
 	| installer |
 	installer := SPXLibraryInstaller current.
 	self assert: (installer downloadUrl beginsWith: 'https://github.com/demarey/CSubProcess/releases/download/v').
-	self assert: installer libraryFileName equals: SubProcessLibrary uniqueInstance libraryName
+	self assert: installer libraryFileName equals: SPXSubprocessLibrary uniqueInstance libraryName
 ]

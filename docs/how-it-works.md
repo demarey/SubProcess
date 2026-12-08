@@ -32,7 +32,7 @@ then done in Pharo, with ordinary monitors, and suspends only the Pharo Process 
 │ your code ◀──wait── SPXChildProcess ◀─service─ SPXPoller (one Pharo Process)
 │                        │  stdin / stdout / stderr          │
 │                        ▼                                   ▼
-│                     SubProcessLibrary  ── UFFI, same thread ──▶ spx_subprocess ──▶ pipes, child
+│                     SPXSubprocessLibrary  ── UFFI, same thread ──▶ spx_subprocess ──▶ pipes, child
 └──────────────────────────────────────────────┘
 ```
 
@@ -83,7 +83,7 @@ image also carries three rules that nothing in C enforces any more
 
 Each rule has one owner. `SPXChildProcess` already knows whether it has seen the exit, and asks or
 signals only before. A stream object closes its own identifier and forgets it in the same step.
-`SubProcessLibrary` keeps polling the processes that were released while running. The fake backend used in the
+`SPXSubprocessLibrary` keeps polling the processes that were released while running. The fake backend used in the
 unit tests signals an error when any of the three is broken, so every unit test checks them.
 
 ## Spawning on macOS and Linux
@@ -124,7 +124,7 @@ to 32 bits. On Windows a negative handle is a pseudo-handle, `-1` being the imag
 refused with `ERROR_INVALID_HANDLE`.
 
 A child released while still running would become a zombie when it ends, since nobody waits for it.
-`SubProcessLibrary` therefore keeps the process identifiers of released children and polls them on every later
+`SPXSubprocessLibrary` therefore keeps the process identifiers of released children and polls them on every later
 spawn or release, dropping the ones that have ended.
 
 ### Broken pipes
@@ -165,7 +165,7 @@ code.
     A write in flight needs memory that outlives the call and never moves: the operating system
     writes its progress there. This is the one piece of state a stateless shim cannot avoid, so the
     caller provides it: `spx_write_state_size()` bytes per stdin stream (about 64 KiB on Windows, 0
-    elsewhere), allocated by `SubProcessLibrary` outside the Pharo heap and freed when stdin is closed.
+    elsewhere), allocated by `SPXSubprocessLibrary` outside the Pharo heap and freed when stdin is closed.
 
 Windows has no signals: `spx_terminate` and `spx_kill` both call `TerminateProcess`, `spx_signal` fails,
 and an Exit Status never has a terminating signal. A child is created without a console window unless
@@ -176,10 +176,10 @@ and an Exit Status never has a terminating signal. A child is created without a 
 ### One call path
 
 `SPXCommand>>spawn` asks an `SPXSpawner`, which holds the three things spawning needs: a process
-backend (`SubProcessLibrary`), the Poller, and the environment variables of the image. The spawner
+backend (`SPXSubprocessLibrary`), the Poller, and the environment variables of the image. The spawner
 asks the backend to spawn, builds an `SPXChildProcess` from the identifiers it answers, and hands that to the Poller.
 
-`SubProcessLibrary` is the only class that knows the C functions of the Shim. Everything else talks
+`SPXSubprocessLibrary` is the only class that knows the C functions of the Shim. Everything else talks
 to "a process backend" through twelve messages, each taking the identifier it acts on:
 
 | Message | Answers |
@@ -196,7 +196,7 @@ to "a process backend" through twelve messages, each taking the identifier it ac
 | `release:` a process | gives up one that may still run; the backend keeps polling it |
 
 That is the seam the unit tests use: `SPXFakeBackend` answers the same messages with scripted children.
-The identifiers are opaque to everything but the backend: integers from `SubProcessLibrary`, objects of its own
+The identifiers are opaque to everything but the backend: integers from `SPXSubprocessLibrary`, objects of its own
 from the fake.
 
 ### What the Poller does
@@ -266,16 +266,16 @@ that case, so such a mistake fails at once instead of hanging.
 The Poller's own list of children, and each delivery queue, are guarded by a plain mutex: there
 nobody waits for a condition.
 
-The monitor of a child does not cover what all children share: `SubProcessLibrary` keeps one error holder,
+The monitor of a child does not cover what all children share: `SPXSubprocessLibrary` keeps one error holder,
 one read buffer, the list of released processes and the table of write memory. Each of its process backend
 messages therefore runs inside one mutex of its own, so that the Poller cannot slip in between a
 call to the Shim and the reading of its outcome.
 
 The places the Shim writes its answers to (the error code, the three answers of an exit poll, the
-bytes read) are kept by `SubProcessLibrary` and reused for every call; the mutex makes that safe. A fresh one
+bytes read) are kept by `SPXSubprocessLibrary` and reused for every call; the mutex makes that safe. A fresh one
 per call was measured about a third slower, because a byte array handed to C gets pinned. One per
 child was rejected: no faster, and it would lean on the child's monitor and put an FFI detail in the
-domain objects. The class comment of `SubProcessLibrary` records this.
+domain objects. The class comment of `SPXSubprocessLibrary` records this.
 
 An error while servicing one child does not stop the Poller. That child is given up, as `release` gives
 one up: its piped streams are closed, and its process is released, or forgotten if its exit was
@@ -298,16 +298,16 @@ Where collected bytes go is a strategy object: an `SPXCollectingSink` keeps them
 Identifiers are only valid in the VM process that spawned the child. After the image
 is saved and started again they mean nothing, or worse, something else. `SPXSpawner` is registered with the session manager; at image start it tells
 every child of the old session to forget its identifiers *without calling the Shim*, drops the default
-spawner, and has `SubProcessLibrary` forget the released children it was still polling and its write memory. Those children answer `SPXInvalidHandle`; new spawns work normally.
+spawner, and has `SPXSubprocessLibrary` forget the released children it was still polling and its write memory. Those children answer `SPXInvalidHandle`; new spawns work normally.
 
 ### Who owns which memory
 
 | Memory | Owner | Lifetime |
 |---|---|---|
 | program, argument and environment strings | `SPXSpawnArguments`, C heap | freed right after `spx_spawn` returns |
-| read buffer (64 KiB) | `SubProcessLibrary`, Pharo heap | reused; bytes are copied out after each read |
+| read buffer (64 KiB) | `SPXSubprocessLibrary`, Pharo heap | reused; bytes are copied out after each read |
 | written bytes | Pharo heap | POSIX writes them during the call; Windows copies them first |
-| write state (Windows only) | `SubProcessLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
+| write state (Windows only) | `SPXSubprocessLibrary`, C heap, one per piped stdin | from spawn until that stdin is closed |
 | process identifier | `SPXChildProcess` | until the child completes or is released |
 | stream identifiers | `SPXChildInput`, `SPXChildOutput` | until the stream is closed |
 

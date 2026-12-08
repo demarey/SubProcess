@@ -1,5 +1,5 @@
 "
-I am the process backend of the tests, in place of SubProcessLibrary and the Shim behind it: I spawn SPXFakeChild objects instead of operating-system processes, so a test can script exactly what a Child Process does and when.
+I am the process backend of the tests, in place of SPXSubprocessLibrary and the Shim behind it: I spawn SPXFakeChild objects instead of operating-system processes, so a test can script exactly what a Child Process does and when.
 
 Like the real Shim I keep nothing about a child: the identifiers I hand out are the fake child itself and an SPXFakeStream per piped Stream. Unlike the real Shim, a fake child signals an error when it is used in a way the real one forbids — asked for its exit again, signalled after its exit, read after close — so every test also checks those rules.
 "

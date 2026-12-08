@@ -1,5 +1,5 @@
 "
-I spawn Commands. I bring together what that needs: a process backend, the Poller and the environment variables of the image. The default instance uses the real backend, SubProcessLibrary; tests build their own around SPXFakeBackend.
+I spawn Commands. I bring together what that needs: a process backend, the Poller and the environment variables of the image. The default instance uses the real backend, SPXSubprocessLibrary; tests build their own around SPXFakeBackend.
 "
 Class {
 	#name : 'SPXSpawner',
@@ -21,8 +21,8 @@ Class {
 SPXSpawner class >> default [
 
 	^ Default ifNil: [
-		  SubProcessLibrary uniqueInstance ensureCompatible.
-		  Default := self backend: SubProcessLibrary uniqueInstance poller: SPXPoller new ]
+		  SPXSubprocessLibrary uniqueInstance ensureCompatible.
+		  Default := self backend: SPXSubprocessLibrary uniqueInstance poller: SPXPoller new ]
 ]
 
 { #category : 'class initialization' }
@@ -51,7 +51,7 @@ SPXSpawner class >> startUp: isImageStarting [
 	isImageStarting ifFalse: [ ^ self ].
 	Default ifNotNil: [ :spawner | spawner abandonChildren ].
 	Default := nil.
-	SubProcessLibrary uniqueInstance sessionStarted
+	SPXSubprocessLibrary uniqueInstance sessionStarted
 ]
 
 { #category : 'spawning' }

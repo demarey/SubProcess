@@ -36,7 +36,7 @@ SPXShimIntegrationTest >> setUp [
 
 	super setUp.
 	self helperPath.
-	spawner := SPXSpawner backend: SubProcessLibrary uniqueInstance poller: SPXPoller new
+	spawner := SPXSpawner backend: SPXSubprocessLibrary uniqueInstance poller: SPXPoller new
 ]
 
 { #category : 'running' }
@@ -149,9 +149,9 @@ SPXShimIntegrationTest >> testLargeOutputOnBothStreamsIsFullyCollected [
 { #category : 'tests' }
 SPXShimIntegrationTest >> testLibraryHasTheExpectedVersion [
 
-	SubProcessLibrary uniqueInstance ensureAbiVersion: SubProcessLibrary abiVersion.
+	SPXSubprocessLibrary uniqueInstance ensureAbiVersion: SPXSubprocessLibrary abiVersion.
 	self
-		should: [ SubProcessLibrary uniqueInstance ensureAbiVersion: SubProcessLibrary abiVersion + 1 ]
+		should: [ SPXSubprocessLibrary uniqueInstance ensureAbiVersion: SPXSubprocessLibrary abiVersion + 1 ]
 		raise: SPXLibraryVersionMismatch
 ]
 
@@ -207,7 +207,7 @@ SPXShimIntegrationTest >> testAReleasedChildIsCollectedOnceItHasEnded [
 	"Nobody waits for a released child any more, so the library itself must, or it would stay a zombie"
 
 	| library child collected |
-	library := SubProcessLibrary uniqueInstance.
+	library := SPXSubprocessLibrary uniqueInstance.
 	child := (self helper: #( 'sleep' '50' )) spawnIn: spawner.
 	child release.
 	self assert: library releasedCount > 0.
