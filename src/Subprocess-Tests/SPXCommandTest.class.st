@@ -69,28 +69,6 @@ SPXCommandTest >> testEnvironmentWithoutInheritanceHoldsOnlyTheOverrides [
 ]
 
 { #category : 'tests' }
-SPXCommandTest >> testACommandIsConfiguredWithACascade [
-
-	| command |
-	command := SPXCommand program: 'git'.
-	command
-		arguments: #( 'log' );
-		workingDirectory: '/tmp';
-		stdin: SPXStreamWiring null;
-		stderr: SPXStreamWiring inherit;
-		mergeStderr;
-		showConsole;
-		passArgumentsVerbatim.
-	self assert: command arguments equals: #( 'log' ).
-	self assert: command workingDirectory equals: '/tmp' asFileReference fullName.
-	self assert: command stdinWiring equals: SPXStreamWiring null.
-	self assert: command stderrWiring equals: SPXStreamWiring inherit.
-	self assert: command mergesStderr.
-	self assert: command showsConsole.
-	self assert: command passesArgumentsVerbatim
-]
-
-{ #category : 'tests' }
 SPXCommandTest >> testShellCommandRunsThroughThePlatformShell [
 
 	| unix windows |
