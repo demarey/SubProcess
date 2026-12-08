@@ -268,6 +268,15 @@ SPXShimIntegrationTest >> testRunCheckedInOneLine [
 ]
 
 { #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testRunShellCommandInOneLine [
+
+	| result |
+	result := SPXCommand runShellCommand: '"' , self helperPath , '" args "x y" && "' , self helperPath , '" exit 3'.
+	self assert: result stdoutString equals: '[x y]'.
+	self assert: result exitStatus exitCode equals: 3
+]
+
+{ #category : 'tests - one-liners' }
 SPXShimIntegrationTest >> testSpawnInOneLine [
 
 	| child |

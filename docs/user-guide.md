@@ -51,9 +51,18 @@ result stdout.             "the same as a ByteArray"
 
 The Array is the program followed by its arguments; a program without arguments can be given
 alone, `SPXCommand run: 'ls'`. A string is never split into words: `'git status'` names a program
-called `git status`. To use a shell, see [Shell commands](#describing-what-to-run).
+called `git status`.
 
-`SPXCommand run:`, `runChecked:` and `spawn:` are shortcuts for the full form, which you need as soon
+To use pipes, redirections or wildcards, run a command line through the shell instead:
+
+```smalltalk
+result := SPXCommand runShellCommand: 'ls *.st | wc -l'.
+```
+
+It answers the same kind of result. The shell is `/bin/sh` on macOS and Linux and `cmd.exe` on
+Windows, so such a line is not portable; see [Shell commands](#describing-what-to-run).
+
+`SPXCommand run:`, `runChecked:`, `runShellCommand:` and `spawn:` are shortcuts for the full form, which you need as soon
 as the working directory, the environment or the wiring of the streams matter:
 
 ```smalltalk
@@ -123,7 +132,8 @@ quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null; yourself.
 **Shell commands.** To use pipes, redirections or wildcards, run a shell:
 
 ```smalltalk
-(SPXCommand shellCommand: 'ls *.st | wc -l') run stdoutString.
+SPXCommand runShellCommand: 'ls *.st | wc -l'.     "runs it at once"
+(SPXCommand shellCommand: 'ls *.st | wc -l') run. "the same Command, to configure first"
 ```
 
 This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /d /s /c` on Windows. On Windows the

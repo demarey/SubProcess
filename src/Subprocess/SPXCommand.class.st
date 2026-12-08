@@ -312,6 +312,13 @@ SPXCommand class >> runChecked: aProgramAndArguments [
 ]
 
 { #category : 'running' }
+SPXCommand class >> runShellCommand: aString [
+	"Run a command line through the shell of the current platform, /bin/sh or cmd.exe, to its end, in one line. Answer its Result. Shells differ: such a command is not portable."
+
+	^ (self shellCommand: aString) run
+]
+
+{ #category : 'running' }
 SPXCommand class >> spawn: aProgramAndArguments [
 	"Start a program, in one line. Answer the Child Process, running in the background. See #run: for aProgramAndArguments."
 
