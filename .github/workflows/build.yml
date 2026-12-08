@@ -12,10 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14,         system: macosx,  processor: arm64, library: libsubprocess_shim.dylib, extension: dylib }
-          - { os: macos-13,         system: macosx,  processor: x64,   library: libsubprocess_shim.dylib, extension: dylib }
+          - { os: macos-15,         system: macosx,  processor: arm64, library: libsubprocess_shim.dylib, extension: dylib }
+          - { os: macos-15-intel,   system: macosx,  processor: x64,   library: libsubprocess_shim.dylib, extension: dylib }
           - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libsubprocess_shim.so,    extension: so }
-          - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libsubprocess_shim.so,    extension: so }
+          # Disabled for now: get.pharo.org has no stable Pharo 14 VM for Linux arm64
+          # (pharo-vm-Linux-aarch64-stable.zip answers 404), so the Pharo tests cannot run.
+          # - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libsubprocess_shim.so,    extension: so }
           - { os: windows-latest,   system: windows, processor: x64,   library: subprocess_shim.dll,      extension: dll }
     runs-on: ${{ matrix.os }}
     defaults:
