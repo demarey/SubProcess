@@ -25,7 +25,8 @@ SPXCommandTest >> testByDefaultEveryStreamIsPipedAndNothingIsMerged [
 	self assert: command stdoutWiring equals: SPXStreamWiring pipe.
 	self assert: command stderrWiring equals: SPXStreamWiring pipe.
 	self deny: command mergesStderr.
-	self deny: command showsConsole
+	self deny: command showsConsole.
+	self deny: command passesArgumentsVerbatim
 ]
 
 { #category : 'tests' }
@@ -78,13 +79,15 @@ SPXCommandTest >> testACommandIsConfiguredWithACascade [
 		stdin: SPXStreamWiring null;
 		stderr: SPXStreamWiring inherit;
 		mergeStderr;
-		showConsole.
+		showConsole;
+		passArgumentsVerbatim.
 	self assert: command arguments equals: #( 'log' ).
 	self assert: command workingDirectory equals: '/tmp' asFileReference fullName.
 	self assert: command stdinWiring equals: SPXStreamWiring null.
 	self assert: command stderrWiring equals: SPXStreamWiring inherit.
 	self assert: command mergesStderr.
-	self assert: command showsConsole
+	self assert: command showsConsole.
+	self assert: command passesArgumentsVerbatim
 ]
 
 { #category : 'tests' }
@@ -93,8 +96,16 @@ SPXCommandTest >> testShellCommandRunsThroughThePlatformShell [
 	| unix windows |
 	unix := SPXCommand shellCommand: 'ls | wc -l' platform: UnixPlatform new.
 	self assert: unix argumentVector equals: #( '/bin/sh' '-c' 'ls | wc -l' ).
+	self deny: unix passesArgumentsVerbatim.
 	windows := SPXCommand shellCommand: 'dir | more' platform: WinPlatform new.
-	self assert: windows argumentVector equals: #( 'cmd.exe' '/c' 'chcp 65001>nul & dir | more' )
+	self assert: windows argumentVector equals: #( 'cmd.exe' '/d' '/s' '/c' '"chcp 65001>nul & dir | more"' )
+]
+
+{ #category : 'tests' }
+SPXCommandTest >> testShellCommandReachesCmdUnquotedOnWindows [
+	"cmd.exe does not parse its command line like the C runtime: quoting for it would put a backslash before every double quote"
+
+	self assert: (SPXCommand shellCommand: 'dir "C:\Program Files"' platform: WinPlatform new) passesArgumentsVerbatim
 ]
 
 { #category : 'tests' }

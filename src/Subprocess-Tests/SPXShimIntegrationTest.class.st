@@ -276,3 +276,11 @@ SPXShimIntegrationTest >> testSpawnInOneLine [
 	self assert: child stdout text upToEnd equals: 'hello'.
 	self assert: child waitForExit isSuccess
 ]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testShellCommandHandsQuotesToTheShellAsTheyAre [
+
+	| result |
+	result := (SPXCommand shellCommand: '"' , self helperPath , '" args "x y"') runIn: spawner.
+	self assert: result stdoutString equals: '[x y]'
+]

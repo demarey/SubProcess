@@ -52,6 +52,9 @@ typedef int64_t spx_id;
 /* Spawn flags. */
 #define SPX_MERGE_STDERR 1 /* stderr joins stdout; the stderr wiring is ignored */
 #define SPX_SHOW_CONSOLE 2 /* Windows: let the child open a console window; ignored elsewhere */
+/* Windows: join argv[1..] into the command line as they are, without quoting them for the C runtime.
+ * For programs that parse their command line by rules of their own, such as cmd.exe. Ignored elsewhere. */
+#define SPX_VERBATIM_ARGUMENTS 4
 
 /* Spawns `program` with the NULL-terminated `argv` (argv[0] included).
  * A `program` without a directory part is searched in PATH; a relative one is relative to the caller's

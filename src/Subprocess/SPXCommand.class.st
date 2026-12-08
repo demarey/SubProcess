@@ -23,7 +23,8 @@ Class {
 		'stdoutWiring',
 		'stderrWiring',
 		'mergesStderr',
-		'showsConsole'
+		'showsConsole',
+		'passesArgumentsVerbatim'
 	],
 	#category : 'Subprocess-Commands',
 	#package : 'Subprocess',
@@ -46,7 +47,7 @@ SPXCommand class >> shellCommand: aString [
 { #category : 'instance creation' }
 SPXCommand class >> shellCommand: aString platform: aPlatform [
 
-	^ (self program: aPlatform subprocessShellProgram) arguments: (aPlatform subprocessShellArgumentsFor: aString)
+	^ aPlatform subprocessShellCommandFor: aString
 ]
 
 { #category : 'accessing' }
@@ -106,7 +107,8 @@ SPXCommand >> initialize [
 	inheritsEnvironment := true.
 	stdinWiring := stdoutWiring := stderrWiring := SPXStreamWiring pipe.
 	mergesStderr := false.
-	showsConsole := false
+	showsConsole := false.
+	passesArgumentsVerbatim := false
 ]
 
 { #category : 'configuring' }
@@ -325,4 +327,17 @@ SPXCommand class >> commandFor: aProgramAndArguments [
 		       ifFalse: [ aProgramAndArguments asArray ].
 	(all isEmpty or: [ all first isEmpty ]) ifTrue: [ SPXError signal: 'No program given' ].
 	^ self program: all first arguments: all allButFirst
+]
+
+{ #category : 'configuring' }
+SPXCommand >> passArgumentsVerbatim [
+	"Windows only: my arguments reach the command line of the Child Process as they are, instead of quoted for the C runtime. For programs that parse it by rules of their own, such as cmd.exe."
+
+	passesArgumentsVerbatim := true
+]
+
+{ #category : 'testing' }
+SPXCommand >> passesArgumentsVerbatim [
+
+	^ passesArgumentsVerbatim
 ]

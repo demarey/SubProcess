@@ -1,13 +1,7 @@
 Extension { #name : 'AbstractUnixPlatform' }
 
 { #category : '*Subprocess' }
-AbstractUnixPlatform >> subprocessShellArgumentsFor: aString [
+AbstractUnixPlatform >> subprocessShellCommandFor: aString [
 
-	^ { '-c'. aString }
-]
-
-{ #category : '*Subprocess' }
-AbstractUnixPlatform >> subprocessShellProgram [
-
-	^ '/bin/sh'
+	^ (SPXCommand program: '/bin/sh') arguments: { '-c'. aString }
 ]

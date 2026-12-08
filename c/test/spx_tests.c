@@ -439,6 +439,17 @@ static void arguments_with_backslashes_and_quotes_reach_the_child_unchanged(void
     ASSERT(stdout_equals(spawn_with(options), "[ends with backslash\\][back\\\\\"slash-quote][a\tb]"));
 }
 
+/* On Windows the arguments are joined into the command line as they are, and the child's C runtime splits
+ * it again; elsewhere a program receives its arguments one by one, so the flag changes nothing. */
+static void verbatim_arguments_are_not_quoted(void) {
+    spawn_options options = {.args = {"args", "\"two words\"", "plain"}, .flags = SPX_VERBATIM_ARGUMENTS};
+#ifdef _WIN32
+    ASSERT(stdout_equals(spawn_with(options), "[two words][plain]"));
+#else
+    ASSERT(stdout_equals(spawn_with(options), "[\"two words\"][plain]"));
+#endif
+}
+
 #ifdef _WIN32
 static void program_is_found_without_its_extension(void) {
     char without_extension[4096];
@@ -528,6 +539,14 @@ static void batch_file_named_explicitly_is_refused(void) {
     }
     remove_batch_files();
     ASSERT(refused);
+}
+
+/* cmd.exe parses its command line by rules of its own: an argument quoted for the C runtime reaches it
+ * with backslashes before its quotes. With /s it runs what follows /c once the outer quotes are removed. */
+static void cmd_runs_a_command_line_given_verbatim(void) {
+    spawn_options options = {.program = "cmd.exe", .args = {"/d", "/s", "/c", "\"echo \"x y\"\""},
+                             .flags = SPX_VERBATIM_ARGUMENTS};
+    ASSERT(stdout_equals(spawn_with(options), "\"x y\"\r\n"));
 }
 
 static void sending_a_signal_is_not_supported(void) {
@@ -638,9 +657,11 @@ int main(int argc, char **argv) {
     RUN(os_errors_have_a_message);
     RUN(shim_reports_its_abi_version);
     RUN(arguments_with_backslashes_and_quotes_reach_the_child_unchanged);
+    RUN(verbatim_arguments_are_not_quoted);
 #ifdef _WIN32
     RUN(program_is_found_without_its_extension);
     RUN(sending_a_signal_is_not_supported);
+    RUN(cmd_runs_a_command_line_given_verbatim);
     RUN(program_searched_in_path_is_never_a_batch_file);
     RUN(batch_file_named_explicitly_is_refused);
 #else

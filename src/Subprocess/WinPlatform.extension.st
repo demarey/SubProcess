@@ -1,16 +1,12 @@
 Extension { #name : 'WinPlatform' }
 
 { #category : '*Subprocess' }
-WinPlatform >> subprocessShellArgumentsFor: aString [
-	"The console of the shell is switched to UTF-8 first, so that the tools that write in the code page of their console write UTF-8. With & the exit code is the one of aString."
+WinPlatform >> subprocessShellCommandFor: aString [
+	"cmd.exe does not parse its command line like the C runtime, so the line is handed over verbatim: /s makes it run what follows /c once the outer quotes are removed, and /d keeps AutoRun commands of the registry out. The console is switched to UTF-8 first, so that the tools that write in the code page of their console write UTF-8. With & the exit code is the one of aString."
 
-	^ { '/c'. 'chcp 65001>nul & ' , aString }
-]
-
-{ #category : '*Subprocess' }
-WinPlatform >> subprocessShellProgram [
-
-	^ 'cmd.exe'
+	^ ((SPXCommand program: 'cmd.exe') arguments: { '/d'. '/s'. '/c'. '"chcp 65001>nul & ' , aString , '"' })
+		  passArgumentsVerbatim;
+		  yourself
 ]
 
 { #category : '*Subprocess' }

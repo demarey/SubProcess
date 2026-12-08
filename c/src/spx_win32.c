@@ -135,15 +135,17 @@ static void append_quoted_argument(wide_buffer *line, const wchar_t *argument) {
     append_character(line, L'"');
 }
 
-/* Answers the newly allocated command line for `argv`, or NULL. */
-static wchar_t *build_command_line(const char *const argv[]) {
+/* Answers the newly allocated command line for `argv`, or NULL. The program name is always quoted;
+ * with `verbatim` the arguments are not. */
+static wchar_t *build_command_line(const char *const argv[], int verbatim) {
     wide_buffer line = {0};
     for (int i = 0; argv[i]; i++) {
         wchar_t *argument = to_wide(argv[i]);
         if (!argument) line.out_of_memory = 1;
         else {
             if (i > 0) append_character(&line, L' ');
-            append_quoted_argument(&line, argument);
+            if (i > 0 && verbatim) append_wide(&line, argument);
+            else append_quoted_argument(&line, argument);
             free(argument);
         }
     }
@@ -420,14 +422,14 @@ static void free_strings(spawn_strings *strings) {
 }
 
 static DWORD convert_strings(spawn_strings *strings, const char *program, const char *const argv[],
-                             const char *const envp[], const char *cwd) {
+                             const char *const envp[], const char *cwd, int flags) {
     memset(strings, 0, sizeof *strings);
     wchar_t *wide_program = to_wide(program);
     if (!wide_program) return ERROR_NOT_ENOUGH_MEMORY;
     DWORD error = find_program(wide_program, strings->program);
     free(wide_program);
     if (error) return error;
-    strings->command_line = build_command_line(argv);
+    strings->command_line = build_command_line(argv, flags & SPX_VERBATIM_ARGUMENTS);
     if (envp) strings->environment = build_environment_block(envp);
     if (cwd) strings->cwd = to_wide(cwd);
     if (!strings->command_line || (envp && !strings->environment) || (cwd && !strings->cwd))
@@ -463,7 +465,7 @@ int spx_spawn(const char *program, const char *const argv[], const char *const e
     PROCESS_INFORMATION created = {0};
 
     memset(&setup, 0, sizeof setup);
-    DWORD error = convert_strings(&strings, program, argv, envp, cwd);
+    DWORD error = convert_strings(&strings, program, argv, envp, cwd, flags);
     if (!error) error = open_streams(wirings, ends);
     if (!error) error = init_setup(&setup, wirings, ends);
     if (!error) error = create_process(&strings, &setup, flags, &created);

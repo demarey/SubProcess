@@ -98,6 +98,7 @@ command
 | `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
 | `mergeStderr` | stderr arrives on stdout, in the order written |
 | `showConsole` | Windows only: let the child open a console window |
+| `passArgumentsVerbatim` | Windows only: put the arguments on the command line as they are, unquoted, for programs such as `cmd.exe` that parse it by rules of their own |
 
 To run variants of one Command, change a `copy`: the original stays as it was.
 
@@ -125,7 +126,8 @@ quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null; yourself.
 (SPXCommand shellCommand: 'ls *.st | wc -l') run stdoutString.
 ```
 
-This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /c` on Windows. The two shells have different
+This runs `/bin/sh -c` on macOS and Linux and `cmd.exe /d /s /c` on Windows. On Windows the
+command line reaches `cmd.exe` exactly as written, quotes included. The two shells have different
 syntax, so a shell command is not portable. Never build one from text you do not control: use
 `arguments:` instead, which involves no shell.
 
@@ -375,7 +377,7 @@ started running.
 | `terminate` | polite (SIGTERM) | same as `kill` |
 | `signal:` | works | signals an error |
 | Exit Status | exit code, or terminating signal | exit code only; 1 when stopped by `terminate` or `kill` |
-| `shellCommand:` | `/bin/sh -c` | `cmd.exe /c`, with the console in UTF-8 |
+| `shellCommand:` | `/bin/sh -c` | `cmd.exe /d /s /c`, the line as written, with the console in UTF-8 |
 | batch files | — | `.bat` / `.cmd` need `shellCommand:`; spawning one directly signals `SPXSpawnFailed` |
 | program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
 | text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |

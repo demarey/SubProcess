@@ -1,15 +1,8 @@
 Extension { #name : 'OSPlatform' }
 
 { #category : '*Subprocess' }
-OSPlatform >> subprocessShellArgumentsFor: aString [
-	"The arguments that make my shell run the command line aString"
-
-	^ self subclassResponsibility
-]
-
-{ #category : '*Subprocess' }
-OSPlatform >> subprocessShellProgram [
-	"The program that is my shell"
+OSPlatform >> subprocessShellCommandFor: aString [
+	"The Command that makes my shell run the command line aString"
 
 	^ self subclassResponsibility
 ]

@@ -141,7 +141,10 @@ code.
 
 - **No argument array.** A process receives one command-line string. The Shim builds it from the
   argument array with the quoting rules of the Microsoft C runtime, so that the child parses back
-  exactly what was given.
+  exactly what was given. `cmd.exe` does not follow those rules: it would see a backslash before every
+  quote. With `SPX_VERBATIM_ARGUMENTS` the arguments after the program name are joined as they are;
+  `shellCommand:` uses it to hand `cmd.exe /d /s /c "<line>"` the line unchanged. `/s` makes it run
+  what follows `/c` once the outer quotes are removed; `/d` keeps AutoRun commands of the registry out.
 - **Program lookup.** `CreateProcess` would also search the current directory, a classic security
   surprise. The Shim resolves the program itself: a name without a directory part is searched in
   `PATH` only, trying each extension of `PATHEXT`.

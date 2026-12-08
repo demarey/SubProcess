@@ -87,6 +87,7 @@ SubProcessLibrary >> flagsOf: aCommand [
 
 	^ (aCommand mergesStderr ifTrue: [ self mergeStderrFlag ] ifFalse: [ 0 ])
 	  + (aCommand showsConsole ifTrue: [ self showConsoleFlag ] ifFalse: [ 0 ])
+	  + (aCommand passesArgumentsVerbatim ifTrue: [ self verbatimArgumentsFlag ] ifFalse: [ 0 ])
 ]
 
 { #category : 'private' }
@@ -547,4 +548,10 @@ SubProcessLibrary >> ensureLoaded [
 		do: [ :error |
 			SPXUnsupportedSystem signalIfUnsupported: OSPlatform current.
 			error pass ]
+]
+
+{ #category : 'private - constants' }
+SubProcessLibrary >> verbatimArgumentsFlag [
+
+	^ 4
 ]
