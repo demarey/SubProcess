@@ -62,6 +62,11 @@ result := SPXCommand runShellCommand: 'ls *.st | wc -l'.
 It answers the same kind of result. The shell is `/bin/sh` on macOS and Linux and `cmd.exe` on
 Windows, so such a line is not portable; see [Shell commands](#describing-what-to-run).
 
+The shell splits the line into words at spaces: an argument or a path that contains spaces must be
+quoted, `'ls "My Documents"'` (and `'dir "C:\Program Files"'` on Windows), or it reaches the program as
+several arguments. With `run:` and an Array there is nothing to quote: each element reaches the
+program as one argument, spaces included.
+
 `SPXCommand run:`, `runChecked:`, `runShellCommand:` and `spawn:` are shortcuts for the full form, which you need as soon
 as the working directory, the environment or the wiring of the streams matter:
 
