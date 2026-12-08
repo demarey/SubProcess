@@ -187,10 +187,68 @@ produce their output only after their input ended, so do not forget it.
 | `waitForExit` | the Exit Status, once the child has ended |
 | `waitForExitFor: 5 seconds` | the Exit Status, or `nil` if it is still running; the child keeps running |
 | `result` | waits for the end, answers an `SPXResult` like `run` does |
-| `isRunning`, `exitStatus`, `pid` | the state right now, without waiting |
+| `isRunning`, `exitStatus`, `pid`, `isAttached`, `wasStopped` | the state right now, without waiting, see below |
 
 An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended by a signal —
 `wasTerminatedBySignal` and `terminationSignal`; `exitCode` is then `nil`.
+
+### Checking its state
+
+None of these messages wait. They answer what the image knows right now.
+
+| Message | Answers |
+|---|---|
+| `pid` | the operating-system process identifier, from the spawn on, even after the end |
+| `isRunning` | `true` until the image has noticed the end |
+| `exitStatus` | `nil` while running, then the Exit Status |
+| `isAttached` | whether the image still follows the child: reads its output, notices its end, can stop it |
+| `wasStopped` | whether the image asked it to stop, see [Stopping and releasing](#stopping-and-releasing) |
+
+A child that runs to its end:
+
+```smalltalk
+child := (SPXCommand program: 'sleep') arguments: #( '1' ); spawn.
+child pid.          "41237"
+child isRunning.    "true"
+child exitStatus.   "nil"
+child isAttached.   "true"
+
+child waitForExit.
+child isRunning.    "false"
+child exitStatus.   "exit code 0"
+child exitStatus isSuccess. "true"
+child isAttached.   "false, once everything it wrote has been collected"
+```
+
+The end is noticed by the Poller, so `isRunning` may still answer `true` for a short while after
+the child has ended, up to about 50 ms when it was quiet. Use `waitForExit` or `waitForExitFor:` rather than looping on `isRunning`.
+
+A child that was stopped:
+
+```smalltalk
+child := (SPXCommand program: 'sleep') arguments: #( '60' ); spawn.
+child terminate.
+child waitForExit.
+child wasStopped.                 "true"
+child exitStatus isSuccess.       "false"
+child exitStatus wasTerminatedBySignal. "true on macOS and Linux; on Windows it exits with code 1"
+```
+
+A child that was released keeps running, but the image no longer follows it:
+
+```smalltalk
+server := (SPXCommand program: 'python3') arguments: #( '-m' 'http.server' ); spawn.
+server release.
+server isAttached.  "false"
+server isRunning.   "true: the image will never notice its end"
+server exitStatus.  "nil, for good"
+server pid.         "still known, to find the process outside the image"
+server waitForExit. "signals SPXInvalidHandle"
+```
+
+`isAttached` is also `false` for a child spawned before the image was saved and restarted, and for a
+child the Poller had to give up after an error; waiting on it then signals `SPXInvalidHandle` with the
+reason.
 
 ## Callbacks
 
