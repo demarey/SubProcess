@@ -71,3 +71,36 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: spx_subprocess-*
+
+  # The binaries of the last commit of main that passed the build, as the prerelease latest-dev:
+  # its tag is moved to that commit and its files replaced.
+  latest-dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: latest-dev
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      # The release action does not move a tag that exists already.
+      - name: Move the tag to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api -X PATCH "repos/$REPO/git/refs/tags/latest-dev" -f sha="$GITHUB_SHA" -F force=true \
+            || gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/latest-dev" -f sha="$GITHUB_SHA"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-dev
+          name: Latest development build
+          body: The binaries of ${{ github.sha }}, the last commit of main that passed the build. Replaced at each push to main.
+          prerelease: true
+          make_latest: false
+          files: spx_subprocess-*
