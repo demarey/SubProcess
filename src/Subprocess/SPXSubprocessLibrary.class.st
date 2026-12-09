@@ -261,9 +261,9 @@ SPXSubprocessLibrary >> spx_signal: aProcessId number: aSignalNumber osError: an
 ]
 
 { #category : 'private - ffi' }
-SPXSubprocessLibrary >> spx_spawn: program argv: argv envp: envp cwd: cwd stdin: stdinWiring stdout: stdoutWiring stderr: stderrWiring flags: flags process: processHolder streams: streamsHolder osError: anErrorHolder [
+SPXSubprocessLibrary >> spx_spawn: program argv: argv envp: envp cwd: cwd stdin: stdinWiring stdout: stdoutWiring stderr: stderrWiring paths: paths flags: flags process: processHolder streams: streamsHolder osError: anErrorHolder [
 
-	^ self ffiCall: #( int spx_spawn #( void * program , void * argv , void * envp , void * cwd , int stdinWiring , int stdoutWiring , int stderrWiring , int flags , void * processHolder , void * streamsHolder , void * anErrorHolder ) )
+	^ self ffiCall: #( int spx_spawn #( void * program , void * argv , void * envp , void * cwd , int stdinWiring , int stdoutWiring , int stderrWiring , void * paths , int flags , void * processHolder , void * streamsHolder , void * anErrorHolder ) )
 ]
 
 { #category : 'private - ffi' }
@@ -303,11 +303,12 @@ SPXSubprocessLibrary >> spawn: aCommand environment: anEnvironment [
 			           stdin: aCommand stdinWiring shimCode
 			           stdout: aCommand stdoutWiring shimCode
 			           stderr: aCommand stderrWiring shimCode
+			           paths: arguments paths
 			           flags: (self flagsOf: aCommand)
 			           process: processHolder
 			           streams: streamsHolder
 			           osError: self osError ] ensure: [ arguments free ].
-		outcome = self success ifFalse: [ SPXSpawnFailed signal: aCommand program , ': ' , self lastErrorMessage ].
+		outcome = self success ifFalse: [ SPXSpawnFailed signal: aCommand summary , ': ' , self lastErrorMessage ].
 		streamIds := (0 to: 2) collect: [ :each | self idOrNil: (streamsHolder int64AtOffset: each * self sizeOfId) ].
 		streamIds first ifNotNil: [ :stdinId | self allocateWriteStateFor: stdinId ].
 		^ SPXChildIdentifiers

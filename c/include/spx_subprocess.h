@@ -48,6 +48,7 @@ typedef int64_t spx_id;
 #define SPX_PIPE 0    /* connected to the caller through spx_read / spx_write */
 #define SPX_INHERIT 1 /* the caller's own stream */
 #define SPX_NULL 2    /* connected to nowhere */
+#define SPX_FILE 3    /* a file, named in `paths`: read from for stdin; replaced, or created, for stdout and stderr */
 
 /* Spawn flags. */
 #define SPX_MERGE_STDERR 1 /* stderr joins stdout; the stderr wiring is ignored */
@@ -60,13 +61,16 @@ typedef int64_t spx_id;
  * A `program` without a directory part is searched in PATH; a relative one is relative to the caller's
  * working directory, whatever `cwd` is. `envp` is the complete NULL-terminated environment ("NAME=value"),
  * or NULL to inherit the caller's. `cwd` is the child's working directory, or NULL to inherit it.
+ * `paths[SPX_STDIN..SPX_STDERR]` names the file of each Stream wired to SPX_FILE, and is ignored for the
+ * others; `paths` itself may be NULL when no Stream is. A relative path is relative to the caller's working
+ * directory, whatever `cwd` is. A file that cannot be opened fails the spawn: nothing is started.
  * All strings are UTF-8.
  * On SPX_OK `*process` identifies the new Child Process and `streams[SPX_STDIN..SPX_STDERR]` its piped
  * Streams, SPX_NO_STREAM for the others. The caller owns them: each stream must be closed with spx_close
  * and the process given up with spx_release. */
 SPX_API int spx_spawn(const char *program, const char *const argv[], const char *const envp[],
                     const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-                    int flags, spx_id *process, spx_id streams[3], int *os_error);
+                    const char *const paths[3], int flags, spx_id *process, spx_id streams[3], int *os_error);
 
 /* Reads up to `capacity` bytes from a stdout or stderr stream. Never waits.
  * Answers the number of bytes read (> 0), SPX_WOULD_BLOCK, SPX_EOF or SPX_ERROR. */

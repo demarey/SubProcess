@@ -16,6 +16,8 @@
 #define ROOT_DIRECTORY "C:\\"
 #define IS_BROKEN_PIPE(os_error) ((os_error) == ERROR_BROKEN_PIPE || (os_error) == ERROR_NO_DATA)
 #define PATH_SEPARATORS "\\/"
+#define IS_NO_SUCH_FILE(os_error) ((os_error) == ERROR_FILE_NOT_FOUND || (os_error) == ERROR_PATH_NOT_FOUND)
+#define INVALID_ARGUMENT ERROR_INVALID_PARAMETER
 #else
 #include <fcntl.h>
 #include <signal.h>
@@ -24,6 +26,8 @@
 #define ROOT_DIRECTORY "/"
 #define IS_BROKEN_PIPE(os_error) ((os_error) == EPIPE)
 #define PATH_SEPARATORS "/"
+#define IS_NO_SUCH_FILE(os_error) ((os_error) == ENOENT)
+#define INVALID_ARGUMENT EINVAL
 #endif
 
 #define MAX_IDLE_MS 5000 /* how long a test waits for a child that makes no progress */
@@ -46,6 +50,7 @@ typedef struct {
     const char *const *envp;
     const char *cwd;
     int wirings[3];
+    const char *paths[3];
     int flags;
 } spawn_options;
 
@@ -74,6 +79,14 @@ const char *stdout_of(test_child *child);
 int drain_outputs(test_child *child, long *stdout_count, long *stderr_count);
 
 void sleep_ms(int ms);
+
+/* The path of a file named `name` in the temporary directory, removed by the teardown. Valid until the
+ * teardown. */
+const char *test_file(const char *name);
+void write_test_file(const char *path, const char *contents);
+
+/* The contents of a file. Valid until the next call. */
+const char *contents_of(const char *path);
 
 /* Sets an environment variable of the test program itself. PATH is put back by the teardown. */
 void set_own_env(const char *name, const char *value);

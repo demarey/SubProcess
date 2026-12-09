@@ -25,7 +25,7 @@ One of the three byte channels of a Child Process: stdin, stdout or stderr.
 _Avoid_: Pipe, channel, handle
 
 **Stream Wiring**:
-Where a Stream of a Child Process is connected: a pipe to the image, the image's own stream (inherit), or nowhere (null).
+Where a Stream of a Child Process is connected: a pipe to the image, the image's own stream (inherit), nowhere (null), or a file.
 _Avoid_: Redirection, stdio mode
 
 **Exit Status**:

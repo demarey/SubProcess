@@ -340,19 +340,38 @@ static DWORD open_inherited(int stream, stream_ends *ends) {
     return 0;
 }
 
-static DWORD open_stream(int stream, int wiring, stream_ends *ends) {
+/* stdin reads the file; stdout and stderr replace it, creating it if needed. Others may still read,
+ * write, rename or delete it meanwhile, as they could a file opened by the C runtime. */
+static DWORD open_file(int stream, const char *path, stream_ends *ends) {
+    if (!path) return ERROR_INVALID_PARAMETER;
+    wchar_t *wide_path = to_wide(path);
+    if (!wide_path) return ERROR_NOT_ENOUGH_MEMORY;
+    SECURITY_ATTRIBUTES attributes = inheritable();
+    int reads = stream == SPX_STDIN;
+    ends->child_end = CreateFileW(wide_path, reads ? GENERIC_READ : GENERIC_WRITE,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &attributes,
+                                  reads ? OPEN_EXISTING : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD error = ends->child_end == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    free(wide_path);
+    if (error) ends->child_end = NO_HANDLE;
+    return error;
+}
+
+static DWORD open_stream(int stream, int wiring, const char *path, stream_ends *ends) {
     switch (wiring) {
     case SPX_PIPE: return stream == SPX_STDIN ? open_input_pipe(ends) : open_output_pipe(ends);
     case SPX_NULL: return open_nowhere(ends);
+    case SPX_FILE: return open_file(stream, path, ends);
     case SPX_INHERIT: return open_inherited(stream, ends);
     case MERGED_INTO_STDOUT: return 0;
     default: return ERROR_INVALID_PARAMETER;
     }
 }
 
-static DWORD open_streams(const int wirings[STREAM_COUNT], stream_ends ends[STREAM_COUNT]) {
+static DWORD open_streams(const int wirings[STREAM_COUNT], const char *const paths[STREAM_COUNT],
+                          stream_ends ends[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        DWORD error = open_stream(stream, wirings[stream], &ends[stream]);
+        DWORD error = open_stream(stream, wirings[stream], paths ? paths[stream] : NULL, &ends[stream]);
         if (error) return error;
     }
     return 0;
@@ -456,7 +475,7 @@ static void hand_over_streams(stream_ends ends[STREAM_COUNT], spx_id streams[STR
 
 int spx_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, spx_id *process, spx_id streams[3], int *os_error) {
+             const char *const paths[3], int flags, spx_id *process, spx_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
                                        flags & SPX_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}, {NO_HANDLE, NO_HANDLE}};
@@ -466,7 +485,7 @@ int spx_spawn(const char *program, const char *const argv[], const char *const e
 
     memset(&setup, 0, sizeof setup);
     DWORD error = convert_strings(&strings, program, argv, envp, cwd, flags);
-    if (!error) error = open_streams(wirings, ends);
+    if (!error) error = open_streams(wirings, paths, ends);
     if (!error) error = init_setup(&setup, wirings, ends);
     if (!error) error = create_process(&strings, &setup, flags, &created);
     destroy_setup(&setup);

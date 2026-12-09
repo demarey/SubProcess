@@ -137,6 +137,16 @@ SPXCommand >> printOn: aStream [
 	self argumentVector do: [ :each | aStream << each ] separatedBy: [ aStream space ]
 ]
 
+{ #category : 'printing' }
+SPXCommand >> printRedirectionsOn: aStream [
+
+	stdinWiring printRedirection: '<' on: aStream.
+	stdoutWiring printRedirection: '>' on: aStream.
+	mergesStderr
+		ifTrue: [ aStream nextPutAll: ' 2>&1' ]
+		ifFalse: [ stderrWiring printRedirection: '2>' on: aStream ]
+]
+
 { #category : 'accessing' }
 SPXCommand >> program [
 
@@ -241,6 +251,13 @@ SPXCommand >> stderr: aWiring [
 	stderrWiring := aWiring
 ]
 
+{ #category : 'configuring' }
+SPXCommand >> stderrTo: aFileReferenceOrPath [
+	"stderr replaces the file, or creates it. A relative path is relative to the working directory of the image."
+
+	self stderr: (SPXStreamWiring file: aFileReferenceOrPath)
+]
+
 { #category : 'accessing' }
 SPXCommand >> stderrWiring [
 
@@ -251,6 +268,13 @@ SPXCommand >> stderrWiring [
 SPXCommand >> stdin: aWiring [
 
 	stdinWiring := aWiring
+]
+
+{ #category : 'configuring' }
+SPXCommand >> stdinFrom: aFileReferenceOrPath [
+	"stdin is read from the file. A relative path is relative to the working directory of the image."
+
+	self stdin: (SPXStreamWiring file: aFileReferenceOrPath)
 ]
 
 { #category : 'accessing' }
@@ -265,10 +289,27 @@ SPXCommand >> stdout: aWiring [
 	stdoutWiring := aWiring
 ]
 
+{ #category : 'configuring' }
+SPXCommand >> stdoutTo: aFileReferenceOrPath [
+	"stdout replaces the file, or creates it. A relative path is relative to the working directory of the image.
+	Send #mergeStderr too to have stderr in the same file."
+
+	self stdout: (SPXStreamWiring file: aFileReferenceOrPath)
+]
+
 { #category : 'accessing' }
 SPXCommand >> stdoutWiring [
 
 	^ stdoutWiring
+]
+
+{ #category : 'printing' }
+SPXCommand >> summary [
+	"My program and the files my Streams are wired to, as a shell would write them: what a failure to spawn me is about"
+
+	^ String streamContents: [ :stream |
+		  stream nextPutAll: program.
+		  self printRedirectionsOn: stream ]
 ]
 
 { #category : 'configuring' }

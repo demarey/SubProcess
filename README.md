@@ -43,7 +43,8 @@ child onExit: [ :status | Transcript show: status printString; cr ].
 `SPXCommand run:`, `runChecked:` and `spawn:` take the program followed by its arguments; for more
 control, start from `SPXCommand program: 'git'` and configure it with a cascade of `arguments:`,
 `workingDirectory:`, `environmentAt:put:`, `withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:`
-(with `SPXStreamWiring pipe`, `inherit` or `null`), `mergeStderr` and `showConsole`; send `copy` for a
+(with `SPXStreamWiring pipe`, `inherit` or `null`), `stdinFrom:` / `stdoutTo:` / `stderrTo:` for files,
+`mergeStderr` and `showConsole`; send `copy` for a
 variant that leaves the original alone. `SPXCommand runShellCommand: 'ls | wc -l'`
 runs a command line through `/bin/sh` or `cmd.exe` (`shellCommand:` for a Command to configure first);
 such a command is not portable.

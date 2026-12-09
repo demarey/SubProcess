@@ -38,7 +38,7 @@ test_child *spawn_with(spawn_options options) {
     const char *argv[] = {program, options.args[0], options.args[1], options.args[2], options.args[3], NULL};
     test_child *child = calloc(1, sizeof *child);
     if (spx_spawn(program, argv, options.envp, options.cwd, options.wirings[SPX_STDIN], options.wirings[SPX_STDOUT],
-                 options.wirings[SPX_STDERR], options.flags, &child->process, child->streams, &child->os_error) != SPX_OK) {
+                 options.wirings[SPX_STDERR], options.paths, options.flags, &child->process, child->streams, &child->os_error) != SPX_OK) {
         free(child);
         return NULL;
     }
@@ -112,6 +112,60 @@ int drain_outputs(test_child *child, long *stdout_count, long *stderr_count) {
         if (!progressed) { sleep_ms(1); idle_ms++; }
     }
     return ended[SPX_STDOUT] && ended[SPX_STDERR];
+}
+
+/* --- files ------------------------------------------------------------ */
+
+#define MAX_TEST_FILES 4
+#define TEST_FILE_PATH_SIZE 1024
+static char test_files[MAX_TEST_FILES][TEST_FILE_PATH_SIZE];
+
+static const char *temporary_directory(void) {
+#ifdef _WIN32
+    static char directory[MAX_PATH];
+    if (!*directory) GetTempPathA(MAX_PATH, directory);
+    return directory;
+#else
+    const char *directory = getenv("TMPDIR");
+    return directory && *directory ? directory : "/tmp/";
+#endif
+}
+
+const char *test_file(const char *name) {
+    const char *directory = temporary_directory();
+    size_t length = strlen(directory);
+    const char *separator = length && strchr(PATH_SEPARATORS, directory[length - 1]) ? "" : PATH_SEPARATORS;
+    for (int i = 0; i < MAX_TEST_FILES; i++)
+        if (!*test_files[i]) {
+            snprintf(test_files[i], TEST_FILE_PATH_SIZE, "%s%.1s%s", directory, separator, name);
+            remove(test_files[i]);
+            return test_files[i];
+        }
+    return NULL;
+}
+
+void write_test_file(const char *path, const char *contents) {
+    FILE *file = fopen(path, "wb");
+    if (!file) return;
+    fputs(contents, file);
+    fclose(file);
+}
+
+const char *contents_of(const char *path) {
+    static char bytes[4096];
+    memset(bytes, 0, sizeof bytes);
+    FILE *file = fopen(path, "rb");
+    if (!file) return "<no file>";
+    fread(bytes, 1, sizeof bytes - 1, file);
+    fclose(file);
+    return bytes;
+}
+
+static void remove_test_files(void) {
+    for (int i = 0; i < MAX_TEST_FILES; i++) {
+        if (*test_files[i]) remove(test_files[i]);
+        *test_files[i] = '\0';
+    }
 }
 
 /* --- environment of the test program ----------------------------------- */
@@ -206,6 +260,7 @@ static void set_up(void *unused) {
 static void tear_down(void *unused) {
     (void)unused;
     release_spawned();
+    remove_test_files();
     restore_own_path();
 #ifdef _WIN32
     remove_batch_files();

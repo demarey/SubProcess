@@ -76,7 +76,7 @@ static enum greatest_test_res spawn_fails_with(const char *program, int expected
     const char *argv[] = {program, NULL};
     spx_id process = 0, streams[3];
     int os_error = 0;
-    int outcome = spx_spawn(program, argv, NULL, NULL, SPX_NULL, SPX_NULL, SPX_NULL, 0, &process, streams, &os_error);
+    int outcome = spx_spawn(program, argv, NULL, NULL, SPX_NULL, SPX_NULL, SPX_NULL, NULL, 0, &process, streams, &os_error);
     if (outcome == SPX_OK) spx_release(process);
     ASSERT_INTm(program, SPX_ERROR, outcome);
     ASSERT_INTm(program, expected_error, os_error);

@@ -5,7 +5,8 @@ Class {
 	#name : 'SPXShimIntegrationTest',
 	#superclass : 'TestCase',
 	#instVars : [
-		'spawner'
+		'spawner',
+		'files'
 	],
 	#category : 'Subprocess-Tests-Tests',
 	#package : 'Subprocess-Tests',
@@ -36,6 +37,7 @@ SPXShimIntegrationTest >> setUp [
 
 	super setUp.
 	self helperPath.
+	files := OrderedCollection new.
 	spawner := SPXSpawner backend: SPXSubprocessLibrary uniqueInstance poller: SPXPoller new
 ]
 
@@ -43,6 +45,7 @@ SPXShimIntegrationTest >> setUp [
 SPXShimIntegrationTest >> tearDown [
 
 	spawner ifNotNil: [ spawner releaseChildren ].
+	files ifNotNil: [ files do: [ :each | each ensureDelete ] ].
 	super tearDown
 ]
 
@@ -292,4 +295,84 @@ SPXShimIntegrationTest >> testShellCommandHandsQuotesToTheShellAsTheyAre [
 	| result |
 	result := (SPXCommand shellCommand: '"' , self helperPath , '" args "x y"') runIn: spawner.
 	self assert: result stdoutString equals: '[x y]'
+]
+
+{ #category : 'running' }
+SPXShimIntegrationTest >> fileNamed: aString [
+	"A file in the temporary directory, removed by the teardown"
+
+	| file |
+	file := FileLocator temp asFileReference / aString.
+	file ensureDelete.
+	files add: file.
+	^ file
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testStdoutWiredToAFileIsWrittenThere [
+
+	| file result |
+	file := self fileNamed: 'spx-stdout.txt'.
+	file writeStreamDo: [ :stream | stream nextPutAll: 'previous contents' ].
+	result := ((self helper: #( 'out' '5' )) stdoutTo: file) runIn: spawner.
+	self assert: result isSuccess.
+	self assert: result stdout isEmpty.
+	self assert: file contents equals: 'ooooo'
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testStderrWiredToAFileIsWrittenThere [
+
+	| file result |
+	file := self fileNamed: 'spx-stderr.txt'.
+	result := ((self helper: #( 'both' '2' )) stderrTo: file fullName) runIn: spawner.
+	self assert: result stdoutString equals: 'oo'.
+	self assert: result stderr isEmpty.
+	self assert: file contents equals: 'ee'
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testMergedStderrFollowsStdoutIntoItsFile [
+
+	| file |
+	file := self fileNamed: 'spx-merged.txt'.
+	((self helper: #( 'both' '2' )) stdoutTo: file; mergeStderr; yourself) runIn: spawner.
+	self assert: file contents equals: 'ooee'
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testStdinWiredToAFileIsReadFromIt [
+
+	| file result |
+	file := self fileNamed: 'spx-stdin.txt'.
+	file writeStreamDo: [ :stream | stream nextPutAll: 'hello' ].
+	result := ((self helper: #( 'echo' )) stdinFrom: file) runIn: spawner.
+	self assert: result stdoutString equals: 'hello'
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testARelativePathIsRelativeToTheImageNotToTheWorkingDirectory [
+
+	| name file |
+	name := 'spx-relative.txt'.
+	file := FileSystem workingDirectory / name.
+	file ensureDelete.
+	files add: file.
+	((self helper: #( 'out' '2' ))
+		 workingDirectory: FileLocator temp asFileReference;
+		 stdoutTo: name;
+		 yourself) runIn: spawner.
+	self assert: file contents equals: 'oo'
+]
+
+{ #category : 'tests - files' }
+SPXShimIntegrationTest >> testAMissingStdinFileFailsTheSpawnAndIsNamed [
+
+	| file |
+	file := self fileNamed: 'spx-missing.txt'.
+	self
+		should: [ ((self helper: #( 'echo' )) stdinFrom: file) runIn: spawner ]
+		raise: SPXSpawnFailed
+		whoseDescriptionIncludes: file fullName
+		description: 'the failure names the file'
 ]

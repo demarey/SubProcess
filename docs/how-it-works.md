@@ -94,7 +94,9 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
 1. **Open the Streams.** For each Stream wired as a pipe, a pipe is created. Both ends are marked
    close-on-exec, so no *other* child inherits them. The image's end is made non-blocking. If a pipe
    end happens to be numbered 0, 1 or 2 it is moved higher, because those numbers are about to be
-   reassigned in the child. A Stream wired to *null* gets `/dev/null`; an *inherited* one gets nothing.
+   reassigned in the child. A Stream wired to *null* gets `/dev/null`; one wired to a *file* gets that file, opened close-on-exec
+   by the Shim itself, read-only for stdin and truncated or created for output, so a relative path is
+   relative to the image; an *inherited* one gets nothing.
 2. **Describe the child's setup** as `posix_spawn` file actions: `dup2` each child end onto 0, 1, 2
    (this also clears close-on-exec for the copy), `dup2(1, 2)` when stderr is merged, then change
    directory. The VM opens its own files and sockets without close-on-exec, and the child must not
@@ -153,6 +155,8 @@ code.
   Shim refuses a program that names a batch file (`ERROR_NOT_SUPPORTED`, trailing dots and spaces
   ignored as Windows does) and skips batch files when it searches `PATH`. They run through
   `shellCommand:`, where the caller sees that a shell parses the line.
+- **Files.** A Stream wired to a file gets a handle from `CreateFileW`, inheritable, shared for
+  reading, writing and deleting: `OPEN_EXISTING` for stdin, `CREATE_ALWAYS` for output.
 - **Handle inheritance.** By default a child inherits every inheritable handle of the VM. The Shim
   passes an explicit list (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) holding only the three Stream handles.
 - **No non-blocking pipes.**

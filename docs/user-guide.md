@@ -111,6 +111,7 @@ command
 | `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
 | `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
+| `stdinFrom:` / `stdoutTo:` / `stderrTo:` | read stdin from a file, or write stdout or stderr to one, see below |
 | `mergeStderr` | stderr arrives on stdout, in the order written |
 | `showConsole` | Windows only: let the child open a console window |
 | `passArgumentsVerbatim` | Windows only: put the arguments on the command line as they are, unquoted, for programs such as `cmd.exe` that parse it by rules of their own |
@@ -129,11 +130,28 @@ test := command copy arguments: #( 'test' ); yourself.
 
 - `SPXStreamWiring pipe` (the default) — the image: you read or write it;
 - `SPXStreamWiring inherit` — the image's own stream, typically the terminal Pharo was started from;
-- `SPXStreamWiring null` — nowhere: reads end at once, writes are discarded.
+- `SPXStreamWiring null` — nowhere: reads end at once, writes are discarded;
+- `SPXStreamWiring file: aFileReferenceOrPath` — a file, more simply set with `stdinFrom:`,
+  `stdoutTo:` and `stderrTo:`.
 
 ```smalltalk
 quiet := (SPXCommand program: 'make') stderr: SPXStreamWiring null; yourself.
 ```
+
+**Files.** The operating system connects the child to the file directly: the bytes never pass through
+the image, so a Stream wired to a file is empty in the `SPXResult`.
+
+```smalltalk
+(SPXCommand program: 'sort') stdinFrom: 'names.txt'; stdoutTo: 'sorted.txt'; run.
+(SPXCommand program: 'make') stdoutTo: 'build.log'; mergeStderr; run.   "> build.log 2>&1"
+```
+
+- An output file is replaced, or created if it is missing. Its directory must exist.
+- A relative path is relative to the image's working directory, whatever `workingDirectory:` says.
+- A file that cannot be opened — a missing stdin file, a missing directory, no permission — means
+  nothing is started: `SPXSpawnFailed` is signalled, naming the file.
+- For stdout and stderr in one file, use `stdoutTo:` with `mergeStderr`: giving both the same file
+  opens it twice, and they overwrite each other.
 
 **Shell commands.** To use pipes, redirections or wildcards, run a shell:
 
@@ -369,7 +387,7 @@ callbacks:
 
 **Output is kept until you read it.** Everything a child writes is collected in the image at once.
 That is why `run` can never deadlock, but a child that writes gigabytes you never read will use
-gigabytes. Read as you go, use a callback, or wire the Stream to `SPXStreamWiring null`.
+gigabytes. Read as you go, use a callback, or wire the Stream to `SPXStreamWiring null` or to a file.
 
 **`upToEnd` can outlast the child.** A Stream ends when *every* process holding it has closed it. If
 your child starts a background process of its own that keeps stdout open, `upToEnd`, `result` and

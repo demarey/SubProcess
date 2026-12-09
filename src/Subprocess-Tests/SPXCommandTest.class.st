@@ -167,3 +167,66 @@ SPXCommandTest >> testAOneLinerWithoutAProgramIsRefused [
 	self should: [ SPXCommand commandFor: #(  ) ] raise: SPXError.
 	self should: [ SPXCommand commandFor: '' ] raise: SPXError
 ]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testEachStreamCanBeWiredToAFile [
+
+	| command |
+	command := (SPXCommand program: 'sort')
+		           stdinFrom: '/data/in.txt';
+		           stdoutTo: '/data/out.txt' asFileReference;
+		           stderrTo: '/data/err.txt';
+		           yourself.
+	self assert: command stdinWiring equals: (SPXStreamWiring file: '/data/in.txt').
+	self assert: command stdoutWiring equals: (SPXStreamWiring file: '/data/out.txt').
+	self assert: command stderrWiring equals: (SPXStreamWiring file: '/data/err.txt')
+]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testAFileWiringNamesTheShimTheAbsolutePathOfItsFile [
+
+	self assert: (SPXStreamWiring file: 'out.txt') shimPath equals: 'out.txt' asFileReference fullName.
+	self assert: (SPXStreamWiring file: 'out.txt') shimCode equals: 3
+]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testOtherWiringsNameNoFile [
+
+	self assert: SPXStreamWiring pipe shimPath isNil.
+	self assert: SPXStreamWiring inherit shimPath isNil.
+	self assert: SPXStreamWiring null shimPath isNil
+]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testFileWiringsAreEqualForTheSameFileOnly [
+
+	self assert: (SPXStreamWiring file: '/a.txt') equals: (SPXStreamWiring file: '/a.txt' asFileReference).
+	self assert: (SPXStreamWiring file: '/a.txt') hash equals: (SPXStreamWiring file: '/a.txt' asFileReference) hash.
+	self deny: (SPXStreamWiring file: '/a.txt') equals: (SPXStreamWiring file: '/b.txt').
+	self deny: (SPXStreamWiring file: '/a.txt') equals: SPXStreamWiring pipe
+]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testItsSummaryShowsTheFilesOfItsStreamsAsAShellWould [
+
+	| command |
+	command := (SPXCommand program: 'sort' arguments: #( '-r' ))
+		           stdinFrom: '/data/in.txt';
+		           stdoutTo: '/data/out.txt';
+		           stderrTo: '/data/err.txt';
+		           yourself.
+	self assert: command summary equals: 'sort < /data/in.txt > /data/out.txt 2> /data/err.txt'.
+	self assert: (SPXCommand program: 'sort') summary equals: 'sort'
+]
+
+{ #category : 'tests - files' }
+SPXCommandTest >> testItsSummaryShowsMergedStderrAfterTheFileOfStdout [
+
+	| command |
+	command := (SPXCommand program: 'make')
+		           stdoutTo: '/data/build.log';
+		           stderrTo: '/data/ignored.log';
+		           mergeStderr;
+		           yourself.
+	self assert: command summary equals: 'make > /data/build.log 2>&1'
+]

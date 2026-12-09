@@ -15,7 +15,7 @@ TEST spawning_a_missing_program_fails_with_the_os_error(void) {
     const char *argv[] = {"/no/such/program", NULL};
     spx_id process = 0, streams[3];
     int os_error = 0;
-    ASSERT_INT(SPX_ERROR, spx_spawn(argv[0], argv, NULL, NULL, SPX_PIPE, SPX_PIPE, SPX_PIPE, 0, &process, streams, &os_error));
+    ASSERT_INT(SPX_ERROR, spx_spawn(argv[0], argv, NULL, NULL, SPX_PIPE, SPX_PIPE, SPX_PIPE, NULL, 0, &process, streams, &os_error));
     ASSERT_INT(ENOENT, os_error);
     PASS();
 }

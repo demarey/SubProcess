@@ -93,19 +93,32 @@ static int open_nowhere(stream_ends *ends) {
     return move_above_standard_streams(&ends->child_end);
 }
 
-static int open_stream(int stream, int wiring, stream_ends *ends) {
+#define CREATED_FILE_PERMISSIONS 0666 /* narrowed by the umask, as a shell's ">" does */
+
+/* stdin reads the file; stdout and stderr replace it, creating it if needed. */
+static int open_file(int stream, const char *path, stream_ends *ends) {
+    if (!path) return EINVAL;
+    int mode = stream == SPX_STDIN ? O_RDONLY : O_WRONLY | O_CREAT | O_TRUNC;
+    ends->child_end = open(path, mode | O_CLOEXEC, CREATED_FILE_PERMISSIONS);
+    if (ends->child_end < 0) return errno;
+    return move_above_standard_streams(&ends->child_end);
+}
+
+static int open_stream(int stream, int wiring, const char *path, stream_ends *ends) {
     switch (wiring) {
     case SPX_PIPE: return open_pipe(stream, ends);
     case SPX_NULL: return open_nowhere(ends);
+    case SPX_FILE: return open_file(stream, path, ends);
     case SPX_INHERIT:
     case MERGED_INTO_STDOUT: return 0;
     default: return EINVAL;
     }
 }
 
-static int open_streams(const int wirings[STREAM_COUNT], stream_ends ends[STREAM_COUNT]) {
+static int open_streams(const int wirings[STREAM_COUNT], const char *const paths[STREAM_COUNT],
+                        stream_ends ends[STREAM_COUNT]) {
     for (int stream = 0; stream < STREAM_COUNT; stream++) {
-        int error = open_stream(stream, wirings[stream], &ends[stream]);
+        int error = open_stream(stream, wirings[stream], paths ? paths[stream] : NULL, &ends[stream]);
         if (error) return error;
     }
     return 0;
@@ -228,14 +241,14 @@ static void destroy_setup(spawn_setup *setup) {
 
 static int spawn_with_setup(spawn_setup *setup, const char *program, const char *const argv[],
                             const char *const envp[], const char *cwd, const int wirings[STREAM_COUNT],
-                            stream_ends ends[STREAM_COUNT], pid_t *pid) {
+                            const char *const paths[STREAM_COUNT], stream_ends ends[STREAM_COUNT], pid_t *pid) {
     char absolute_program[PATH_MAX];
     char *const *environment = envp ? (char *const *)envp : environ;
     int error = 0;
     program = pin_program_path(program, cwd, absolute_program, &error);
     if (!error) error = restore_default_signals(&setup->attributes);
     if (!error) error = set_spawn_flags(&setup->attributes);
-    if (!error) error = open_streams(wirings, ends);
+    if (!error) error = open_streams(wirings, paths, ends);
     if (!error) error = keep_other_descriptors_out(&setup->actions);
     if (!error) error = connect_streams(&setup->actions, wirings, ends);
     if (!error) error = enter_working_directory(&setup->actions, cwd);
@@ -245,7 +258,7 @@ static int spawn_with_setup(spawn_setup *setup, const char *program, const char 
 
 int spx_spawn(const char *program, const char *const argv[], const char *const envp[],
              const char *cwd, int stdin_wiring, int stdout_wiring, int stderr_wiring,
-             int flags, spx_id *process, spx_id streams[3], int *os_error) {
+             const char *const paths[3], int flags, spx_id *process, spx_id streams[3], int *os_error) {
     const int wirings[STREAM_COUNT] = {stdin_wiring, stdout_wiring,
                                        flags & SPX_MERGE_STDERR ? MERGED_INTO_STDOUT : stderr_wiring};
     stream_ends ends[STREAM_COUNT] = {{NO_FD, NO_FD}, {NO_FD, NO_FD}, {NO_FD, NO_FD}};
@@ -254,7 +267,7 @@ int spx_spawn(const char *program, const char *const argv[], const char *const e
 
     int error = init_setup(&setup);
     if (!error) {
-        error = spawn_with_setup(&setup, program, argv, envp, cwd, wirings, ends, &pid);
+        error = spawn_with_setup(&setup, program, argv, envp, cwd, wirings, paths, ends, &pid);
         destroy_setup(&setup);
     }
     if (error) {
