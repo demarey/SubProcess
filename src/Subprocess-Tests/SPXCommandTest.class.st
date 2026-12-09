@@ -215,7 +215,9 @@ SPXCommandTest >> testItsSummaryShowsTheFilesOfItsStreamsAsAShellWould [
 		           stdoutTo: '/data/out.txt';
 		           stderrTo: '/data/err.txt';
 		           yourself.
-	self assert: command summary equals: 'sort < /data/in.txt > /data/out.txt 2> /data/err.txt'.
+	self
+		assert: command summary
+		equals: 'sort < ' , (self pathOf: '/data/in.txt') , ' > ' , (self pathOf: '/data/out.txt') , ' 2> ' , (self pathOf: '/data/err.txt').
 	self assert: (SPXCommand program: 'sort') summary equals: 'sort'
 ]
 
@@ -228,5 +230,12 @@ SPXCommandTest >> testItsSummaryShowsMergedStderrAfterTheFileOfStdout [
 		           stderrTo: '/data/ignored.log';
 		           mergeStderr;
 		           yourself.
-	self assert: command summary equals: 'make > /data/build.log 2>&1'
+	self assert: command summary equals: 'make > ' , (self pathOf: '/data/build.log') , ' 2>&1'
+]
+
+{ #category : 'private' }
+SPXCommandTest >> pathOf: aString [
+	"The absolute path of a file as the platform writes it: on Windows, with a drive and backslashes"
+
+	^ aString asFileReference fullName
 ]

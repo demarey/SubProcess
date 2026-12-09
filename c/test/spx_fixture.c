@@ -156,7 +156,8 @@ const char *contents_of(const char *path) {
     memset(bytes, 0, sizeof bytes);
     FILE *file = fopen(path, "rb");
     if (!file) return "<no file>";
-    fread(bytes, 1, sizeof bytes - 1, file);
+    size_t count = fread(bytes, 1, sizeof bytes - 1, file);
+    bytes[count] = '\0';
     fclose(file);
     return bytes;
 }
