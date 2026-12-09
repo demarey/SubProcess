@@ -40,7 +40,7 @@ SPXSubprocessLibrary class >> abiVersion [
 
 { #category : 'accessing' }
 SPXSubprocessLibrary class >> releaseVersion [
-	"The release of github.com/demarey/CSubProcess whose binaries I work with"
+	"The release of github.com/demarey/SubProcess whose binaries I work with"
 
 	^ '0.1.0'
 ]

@@ -30,7 +30,7 @@ SPXLibraryInstallerTest >> setUp [
 SPXLibraryInstallerTest >> testDownloadsTheLibraryOfThePlatformNextToTheImage [
 
 	self install: (SPXLibraryInstaller platform: MacOSXPlatform new architecture: 'arm64' version: '1.2.0').
-	self assert: downloads asArray equals: #( 'https://github.com/demarey/CSubProcess/releases/download/v1.2.0/spx_subprocess-macosx-arm64.dylib' ).
+	self assert: downloads asArray equals: #( 'https://github.com/demarey/SubProcess/releases/download/v1.2.0/spx_subprocess-macosx-arm64.dylib' ).
 	self assert: (directory / 'libspx_subprocess.dylib') exists
 ]
 
@@ -60,6 +60,6 @@ SPXLibraryInstallerTest >> testThereIsAnInstallerForThisImage [
 
 	| installer |
 	installer := SPXLibraryInstaller current.
-	self assert: (installer downloadUrl beginsWith: 'https://github.com/demarey/CSubProcess/releases/download/v').
+	self assert: (installer downloadUrl beginsWith: 'https://github.com/demarey/SubProcess/releases/download/v').
 	self assert: installer libraryFileName equals: SPXSubprocessLibrary uniqueInstance libraryName asFileReference basename
 ]

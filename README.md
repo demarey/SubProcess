@@ -66,7 +66,7 @@ Things to know:
 ```smalltalk
 Metacello new
 	baseline: 'Subprocess';
-	repository: 'github://demarey/CSubProcess:main/src';
+	repository: 'github://demarey/SubProcess:main/src';
 	load.
 ```
 

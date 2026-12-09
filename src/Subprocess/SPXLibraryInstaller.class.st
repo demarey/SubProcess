@@ -1,5 +1,5 @@
 "
-I put the Shim binary for one platform and processor next to the image, by downloading it from the releases of github.com/demarey/CSubProcess — unless a library is already there, which I never replace.
+I put the Shim binary for one platform and processor next to the image, by downloading it from the releases of github.com/demarey/SubProcess — unless a library is already there, which I never replace.
 
 	SPXLibraryInstaller current ensureInstalled
 "
@@ -47,7 +47,7 @@ SPXLibraryInstaller >> download: aUrl to: aFile [
 { #category : 'accessing' }
 SPXLibraryInstaller >> downloadUrl [
 
-	^ 'https://github.com/demarey/CSubProcess/releases/download/v' , version , '/' , self assetName
+	^ 'https://github.com/demarey/SubProcess/releases/download/v' , version , '/' , self assetName
 ]
 
 { #category : 'installing' }
