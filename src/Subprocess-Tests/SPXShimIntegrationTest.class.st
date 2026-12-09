@@ -50,6 +50,14 @@ SPXShimIntegrationTest >> tearDown [
 ]
 
 { #category : 'tests' }
+SPXShimIntegrationTest >> testAMissingLibraryIsSignalledAlsoOnceTheShimIsLoaded [
+	"When the VM cannot open a library, it looks its functions up in the libraries it has loaded already"
+
+	SPXSubprocessLibrary uniqueInstance ensureCompatible.
+	self should: [ SPXMissingLibrary uniqueInstance ensureCompatible ] raise: SPXLibraryNotFound
+]
+
+{ #category : 'tests' }
 SPXShimIntegrationTest >> testArgumentsReachTheChildUnchanged [
 
 	| result |
