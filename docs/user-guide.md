@@ -109,6 +109,7 @@ command
 | `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe |
 | `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs |
 | `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable |
+| `withoutEnvironmentVariable: 'NAME'` | leave out one environment variable of the image |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
 | `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
 | `stdinFrom:` / `stdoutTo:` / `stderrTo:` | read stdin from a file, or write stdout or stderr to one, see below |

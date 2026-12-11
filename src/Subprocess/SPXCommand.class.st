@@ -8,7 +8,7 @@ I am a Command: what to run — program, arguments, working directory, environme
 
 Send #copy to get a variant that can be changed without changing me.
 
-The environment is inherited from the image unless #withoutInheritedEnvironment is sent; #environmentAt:put: adds or replaces single variables.
+The environment is inherited from the image unless #withoutInheritedEnvironment is sent; #withoutEnvironmentVariable: leaves out single variables of the image, #environmentAt:put: adds or replaces single variables.
 "
 Class {
 	#name : 'SPXCommand',
@@ -18,6 +18,7 @@ Class {
 		'arguments',
 		'workingDirectory',
 		'environmentOverrides',
+		'removedEnvironmentVariables',
 		'inheritsEnvironment',
 		'stdinWiring',
 		'stdoutWiring',
@@ -83,10 +84,11 @@ SPXCommand >> environmentFrom: inheritedVariables [
 	nil means: exactly the environment of the image."
 
 	| variables |
-	(inheritsEnvironment and: [ environmentOverrides isEmpty ]) ifTrue: [ ^ nil ].
+	(inheritsEnvironment and: [ environmentOverrides isEmpty and: [ removedEnvironmentVariables isEmpty ] ]) ifTrue: [ ^ nil ].
 	variables := inheritsEnvironment
 		             ifTrue: [ inheritedVariables copy ]
 		             ifFalse: [ Dictionary new ].
+	removedEnvironmentVariables do: [ :each | variables removeKey: each ifAbsent: [  ] ].
 	variables addAll: environmentOverrides.
 	^ variables associations collect: [ :each | each key , '=' , each value ]
 ]
@@ -104,6 +106,7 @@ SPXCommand >> initialize [
 	super initialize.
 	arguments := #(  ).
 	environmentOverrides := Dictionary new.
+	removedEnvironmentVariables := Set new.
 	inheritsEnvironment := true.
 	stdinWiring := stdoutWiring := stderrWiring := SPXStreamWiring pipe.
 	mergesStderr := false.
@@ -128,7 +131,8 @@ SPXCommand >> mergesStderr [
 SPXCommand >> postCopy [
 	"A copy can be configured without changing me"
 
-	environmentOverrides := environmentOverrides copy
+	environmentOverrides := environmentOverrides copy.
+	removedEnvironmentVariables := removedEnvironmentVariables copy
 ]
 
 { #category : 'printing' }
@@ -310,6 +314,20 @@ SPXCommand >> summary [
 	^ String streamContents: [ :stream |
 		  stream nextPutAll: program.
 		  self printRedirectionsOn: stream ]
+]
+
+{ #category : 'accessing' }
+SPXCommand >> removedEnvironmentVariables [
+	"The names of the variables of the image I leave out. A copy: changing it does not change me."
+
+	^ removedEnvironmentVariables copy
+]
+
+{ #category : 'configuring' }
+SPXCommand >> withoutEnvironmentVariable: aName [
+	"The Child Process does not get this variable of the image. #environmentAt:put: still sets it."
+
+	removedEnvironmentVariables add: aName
 ]
 
 { #category : 'configuring' }

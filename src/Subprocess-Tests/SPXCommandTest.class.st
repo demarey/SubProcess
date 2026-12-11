@@ -60,6 +60,41 @@ SPXCommandTest >> testEnvironmentOverridesAreAppliedOnTopOfTheInheritedOne [
 ]
 
 { #category : 'tests' }
+SPXCommandTest >> testEnvironmentWithoutAVariableLeavesItOut [
+
+	| command environment |
+	command := (SPXCommand program: 'git') withoutEnvironmentVariable: 'PHARO_WINDOW_DRIVER'; yourself.
+	environment := command environmentFrom: {
+			               ('HOME' -> '/home/me').
+			               ('PHARO_WINDOW_DRIVER' -> 'OSGtkDriver') } asDictionary.
+	self assert: environment asArray equals: #( 'HOME=/home/me' ).
+	self assert: command removedEnvironmentVariables asArray equals: #( 'PHARO_WINDOW_DRIVER' )
+]
+
+{ #category : 'tests' }
+SPXCommandTest >> testEnvironmentWithoutAVariableStillTakesItsOverride [
+
+	| command |
+	command := (SPXCommand program: 'git')
+		           withoutEnvironmentVariable: 'LANG';
+		           environmentAt: 'LANG' put: 'C';
+		           yourself.
+	self
+		assert: (command environmentFrom: { ('LANG' -> 'fr_FR') } asDictionary) asArray
+		equals: #( 'LANG=C' )
+]
+
+{ #category : 'tests' }
+SPXCommandTest >> testEnvironmentWithoutAVariableTheImageHasNot [
+
+	| command |
+	command := (SPXCommand program: 'git') withoutEnvironmentVariable: 'PHARO_WINDOW_DRIVER'; yourself.
+	self
+		assert: (command environmentFrom: { ('HOME' -> '/home/me') } asDictionary) asArray
+		equals: #( 'HOME=/home/me' )
+]
+
+{ #category : 'tests' }
 SPXCommandTest >> testEnvironmentWithoutInheritanceHoldsOnlyTheOverrides [
 
 	| command environment |
@@ -107,11 +142,13 @@ SPXCommandTest >> testChangingACopyLeavesTheOriginalAlone [
 		           arguments: #( 'log' );
 		           environmentAt: 'LANG' put: 'fr_FR';
 		           environmentAt: 'EDITOR' put: 'vi';
+		           withoutEnvironmentVariable: 'HOME';
 		           yourself.
 	self assert: original arguments equals: #( 'status' ).
 	self assert: (original environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=C' ) asSet.
 	self assert: changed arguments equals: #( 'log' ).
-	self assert: (changed environmentFrom: inherited) asSet equals: #( 'HOME=/home/me' 'LANG=fr_FR' 'EDITOR=vi' ) asSet
+	self assert: original removedEnvironmentVariables isEmpty.
+	self assert: (changed environmentFrom: inherited) asSet equals: #( 'LANG=fr_FR' 'EDITOR=vi' ) asSet
 ]
 
 { #category : 'tests' }
