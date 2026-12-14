@@ -41,14 +41,24 @@ jobs:
       - name: Test the shim
         run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)" -v
 
+      # pharo-setup-gha unzips what it downloads; the Windows runner may lack unzip.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: command -v unzip || choco install unzip -y --no-progress
+
+      - uses: pharo-project/pharo-setup-gha@2343e694c8dd6fd021a8789721c2ad566f9dd074 # main
+        with:
+          version: 14
+          imageDir: ${{ github.workspace }}/pharo
+          useBashOnWindows: true
+
       - name: Test from Pharo 14
         run: |
-          mkdir pharo && cd pharo
-          curl -fsSL https://get.pharo.org/64/140+vm | bash
+          cd pharo
           cp ../out/${{ matrix.library }} .
           SPX_REPOSITORY="$GITHUB_WORKSPACE" \
           SPX_TEST_HELPER="$GITHUB_WORKSPACE/out/$(cd ../out && ls spx_test_helper*)" \
-            ./pharo Pharo.image st ../scripts/run-pharo-tests.st
+            "$PHARO" --headless Pharo.image st ../scripts/run-pharo-tests.st
 
       - name: Name the release binary
         run: cp out/${{ matrix.library }} spx_subprocess-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
