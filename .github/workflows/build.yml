@@ -41,12 +41,7 @@ jobs:
       - name: Test the shim
         run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)" -v
 
-      # pharo-setup-gha unzips what it downloads; the Windows runner may lack unzip.
-      - name: Install unzip
-        if: runner.os == 'Windows'
-        run: command -v unzip || choco install unzip -y --no-progress
-
-      - uses: pharo-project/pharo-setup-gha@2343e694c8dd6fd021a8789721c2ad566f9dd074 # main
+      - uses: pharo-project/pharo-setup-gha@19174abce616b2a540c51124c9a5a48a881c9986 # main
         with:
           version: 14
           imageDir: ${{ github.workspace }}/pharo
