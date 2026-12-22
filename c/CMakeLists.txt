@@ -1,4 +1,6 @@
-cmake_minimum_required(VERSION 3.16)
+# CMake 3.10 is enough. The policies are those of 3.16 where they are known: CMP0091, of 3.15, is what makes
+# CMAKE_MSVC_RUNTIME_LIBRARY count.
+cmake_minimum_required(VERSION 3.10...3.16)
 project(spx_subprocess C)
 
 # The project builds on its own, or inside another build (the Pharo VM) with add_subdirectory.
@@ -25,6 +27,9 @@ set(SOURCES ${BACKEND} src/spx_common.c)
 # The C runtime is linked into the library: Windows does not come with VCRUNTIME140.dll, and without it
 # the library cannot be loaded. A machine with Visual Studio, such as those of the CI, never shows it.
 if(MSVC)
+  if(CMAKE_VERSION VERSION_LESS 3.15)
+    message(FATAL_ERROR "With Visual Studio, CMake 3.15 is needed to link the C runtime into the library")
+  endif()
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 

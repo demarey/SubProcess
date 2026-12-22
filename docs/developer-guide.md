@@ -51,7 +51,7 @@ make -C c test lib
 
 That builds into `build/`, runs the C tests, and produces `libspx_subprocess.dylib` or `.so`.
 
-On any platform with CMake (the only way on Windows):
+On any platform with CMake 3.10 or later, 3.15 with Visual Studio (the only way on Windows):
 
 ```bash
 cmake -S c -B build && cmake --build build && ctest --test-dir build --output-on-failure
