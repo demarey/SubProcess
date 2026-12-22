@@ -398,3 +398,18 @@ SPXCommandTest >> testWhatIsNeitherAStringNorBytesIsRefusedAsInput [
 	{ 'data.txt' asFileReference. FileLocator home. nil } do: [ :each |
 		self assertRefused: [ (SPXCommand program: 'cat') input: each ] saying: 'stdinFrom:' ]
 ]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAProgramThatLooksLikeACommandLineHasAHint [
+
+	self assert: ((SPXCommand program: 'git status') commandLineHint includesSubstring: '#(''git'' ''status'')').
+	self assert: ((SPXCommand program: 'ls /tmp | wc') commandLineHint includesSubstring: 'runShellCommand:')
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAProgramThatDoesNotLookLikeACommandLineHasNoHint [
+
+	#( 'git' ' ' '/Applications/My App/tool' './my tool' 'C:\Program Files\tool.exe' ) do: [ :each |
+		self assert: (SPXCommand program: each) commandLineHint equals: '' ].
+	self assert: (SPXCommand program: 'my tool' arguments: #( 'a' )) commandLineHint equals: ''
+]

@@ -321,7 +321,8 @@ SPXSubprocessLibrary >> spawn: aCommand environment: anEnvironment [
 { #category : 'private' }
 SPXSubprocessLibrary >> signalSpawnFailureOf: aCommand [
 
-	SPXSpawnFailed signal: aCommand summary , ': ' , (aCommand workingDirectoryErrorMessage ifNil: [ self lastErrorMessage ])
+	SPXSpawnFailed signal: aCommand summary , ': '
+		, (aCommand workingDirectoryErrorMessage ifNil: [ self lastErrorMessage , aCommand commandLineHint ])
 ]
 
 { #category : 'private' }

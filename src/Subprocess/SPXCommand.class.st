@@ -82,6 +82,16 @@ SPXCommand >> environmentAt: aName put: aValue [
 ]
 
 { #category : 'accessing' }
+SPXCommand >> commandLineHint [
+	"What to add to a failure to spawn me when my program looks like a command line, such as 'git status'; empty otherwise"
+
+	| words |
+	words := program substrings.
+	(words size < 2 or: [ arguments notEmpty or: [ words first includesAny: '/\' ] ]) ifTrue: [ ^ '' ].
+	^ '. A string is not split into words: use ' , words asArray printString , ', or runShellCommand: for a shell command line'
+]
+
+{ #category : 'accessing' }
 SPXCommand >> environmentFrom: inheritedVariables [
 	"The complete environment of the Child Process as 'NAME=value' strings, given the variables of the image.
 	nil means: exactly the environment of the image."

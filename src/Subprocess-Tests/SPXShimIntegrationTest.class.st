@@ -458,3 +458,13 @@ SPXShimIntegrationTest >> testOutputOfSignalsANonZeroExit [
 
 	self should: [ SPXCommand outputOf: { self helperPath. 'exit'. '3' } ] raise: SPXNonZeroExit
 ]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testACommandLineGivenToRunFailsShowingTheArrayToWrite [
+
+	self
+		should: [ SPXCommand run: 'spx-no-such-program status' ]
+		raise: SPXSpawnFailed
+		whoseDescriptionIncludes: '#(''spx-no-such-program'' ''status'')'
+		description: 'the failure shows what to write'
+]

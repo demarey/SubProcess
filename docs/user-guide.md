@@ -87,6 +87,9 @@ as the working directory, the environment or the wiring of the streams matter:
 	run.
 ```
 
+When there is nothing but arguments to give, `SPXCommand program: 'git' arguments: #( 'status' )` is a shorter
+way to write it.
+
 Give the child something to read with `input:`, a string or a ByteArray:
 
 ```smalltalk
@@ -163,6 +166,16 @@ SPXCommand run: { 'head'. '-n'. '5'. FileLocator home / 'notes.txt' }.
 
 **The program.** A name without a directory (`'git'`) is searched in `PATH`. A relative path
 (`'./tool'`) is relative to the image's working directory, whatever `workingDirectory:` says.
+
+The `PATH` searched is the one of the image. Setting `PATH` with `environmentAt:put:` changes what the child sees, not
+where the program is found: give the path of the program instead.
+
+**The home directory.** `~` is replaced by the shell, not by programs, so it means nothing in an argument, a program or a
+working directory. Give a file reference instead:
+
+```smalltalk
+(SPXCommand program: 'ls') workingDirectory: FileLocator home / 'dev'; run.
+```
 
 **Stream wiring.** Each of the three Streams is connected to one of:
 
