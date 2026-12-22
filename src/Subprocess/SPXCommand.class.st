@@ -224,8 +224,7 @@ SPXCommand >> runWithTimeout: aDuration [
 SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 
 	| child |
-	aDuration isNumber ifTrue: [
-		SPXError signal: 'A timeout is a duration, such as 5 seconds, not ' , aDuration printString ].
+	SPXError refuseNumberAsDuration: aDuration.
 	child := self spawnWithoutMoreInputIn: aSpawner.
 	^ (child resultWithin: aDuration) ifNil: [
 		  child kill.

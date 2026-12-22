@@ -8,3 +8,10 @@ Class {
 	#package : 'Subprocess',
 	#tag : 'Errors'
 }
+
+{ #category : 'signalling' }
+SPXError class >> refuseNumberAsDuration: aDuration [
+
+	aDuration isNumber ifTrue: [
+		self signal: 'A timeout is a duration, such as 5 seconds, not ' , aDuration printString ]
+]

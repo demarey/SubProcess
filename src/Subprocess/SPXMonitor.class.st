@@ -16,6 +16,7 @@ SPXMonitor >> waitWhile: aBlock upTo: aDuration [
 	"Wait while aBlock holds, but not longer than aDuration in total. Must be sent inside #critical:."
 
 	| deadline remaining |
+	SPXError refuseNumberAsDuration: aDuration.
 	deadline := Time millisecondClockValue + aDuration asMilliSeconds.
 	[ aBlock value and: [ (remaining := deadline - Time millisecondClockValue) > 0 ] ] whileTrue: [
 		self waitMaxMilliseconds: remaining ]

@@ -989,3 +989,22 @@ SPXChildProcessTest >> testSendingAllTheInputToAChildThatHasAlreadyEndedIsNoErro
 	self assert: backend lastChild received isEmpty.
 	self assert: child result isSuccess
 ]
+
+{ #category : 'tests' }
+SPXChildProcessTest >> testANumberIsRefusedAsTheTimeToWait [
+	"Whether the child has ended or not: a mistake must not depend on timing"
+
+	| child |
+	child := (SPXCommand program: 'tool') spawnIn: spawner.
+	self assertNumbersAreRefusedAsTheTimeToWaitFor: child.
+	backend lastChild exitWith: 0.
+	spawner poller tick.
+	self assertNumbersAreRefusedAsTheTimeToWaitFor: child
+]
+
+{ #category : 'private' }
+SPXChildProcessTest >> assertNumbersAreRefusedAsTheTimeToWaitFor: child [
+
+	{ [ child waitForExitFor: 5 ]. [ child resultWithin: 5 ] } do: [ :wait |
+		self should: wait raise: SPXError whoseDescriptionIncludes: '5 seconds' description: 'the error shows a duration' ]
+]
