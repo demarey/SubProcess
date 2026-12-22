@@ -55,6 +55,14 @@ The Array is the program followed by its arguments; a program without arguments 
 alone, `SPXCommand run: 'ls'`. A string is never split into words: `'git status'` names a program
 called `git status`.
 
+When you only want what a program answers, `outputOf:` gives its stdout as text, without the last line
+end. It signals `SPXNonZeroExit` if the program does not exit with 0, so a failure is never taken for an
+empty answer:
+
+```smalltalk
+commit := SPXCommand outputOf: #( 'git' 'rev-parse' 'HEAD' ).
+```
+
 To use pipes, redirections or wildcards, run a command line through the shell instead:
 
 ```smalltalk
@@ -69,7 +77,7 @@ quoted, `'ls "My Documents"'` (and `'dir "C:\Program Files"'` on Windows), or it
 several arguments. With `run:` and an Array there is nothing to quote: each element reaches the
 program as one argument, spaces included.
 
-`SPXCommand run:`, `runChecked:`, `runShellCommand:` and `spawn:` are shortcuts for the full form, which you need as soon
+`SPXCommand run:`, `runChecked:`, `outputOf:`, `runShellCommand:` and `spawn:` are shortcuts for the full form, which you need as soon
 as the working directory, the environment or the wiring of the streams matter:
 
 ```smalltalk
@@ -372,7 +380,7 @@ All are subclasses of `SPXError`.
 | Error | When |
 |---|---|
 | `SPXSpawnFailed` | the program could not be started |
-| `SPXNonZeroExit` | `runChecked` or `runCheckedWithTimeout:`, and the exit code was not 0 |
+| `SPXNonZeroExit` | `runChecked`, `runCheckedWithTimeout:` or `outputOf:`, and the exit code was not 0 |
 | `SPXTimeout` | `runWithTimeout:` or `runCheckedWithTimeout:`, and the time was up before the child and its output had ended |
 | `SPXBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
 | `SPXInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |

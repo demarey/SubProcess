@@ -434,3 +434,27 @@ SPXShimIntegrationTest >> testAChildThatEndsWithoutReadingItsInputStillHasAResul
 	result := ((self helper: #( 'exit' '3' )) input: (ByteArray new: 1048576)) runWithTimeout: 20 seconds in: spawner.
 	self assert: result exitStatus exitCode equals: 3
 ]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> outputOfAChildThatWrites: aString [
+
+	| output |
+	OSEnvironment current
+		setEnv: 'SPX_TEST_TEXT'
+		value: aString
+		during: [ output := SPXCommand outputOf: { self helperPath. 'env'. 'SPX_TEST_TEXT' } ].
+	^ output
+]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testOutputOfAnswersTheTextWithoutItsLastLineEnd [
+
+	self assert: (self outputOfAChildThatWrites: 'été') equals: 'été'.
+	self assert: (self outputOfAChildThatWrites: 'one' , String lf , 'two' , String lf) equals: 'one' , String lf , 'two'
+]
+
+{ #category : 'tests - one-liners' }
+SPXShimIntegrationTest >> testOutputOfSignalsANonZeroExit [
+
+	self should: [ SPXCommand outputOf: { self helperPath. 'exit'. '3' } ] raise: SPXNonZeroExit
+]

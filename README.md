@@ -20,6 +20,9 @@ result := SPXCommand run: #('git' 'status' '--short').
 result isSuccess.
 result stdoutString.
 
+"Get only its text, or an error if it fails"
+SPXCommand outputOf: #('git' 'rev-parse' 'HEAD').
+
 "Give it something to read"
 ((SPXCommand program: 'sort') input: 'b
 a
@@ -46,7 +49,7 @@ child onStdoutLine: [ :line | Transcript show: line; cr ].
 child onExit: [ :status | Transcript show: status printString; cr ].
 ```
 
-`SPXCommand run:`, `runChecked:` and `spawn:` take the program followed by its arguments; for more
+`SPXCommand run:`, `runChecked:`, `outputOf:` and `spawn:` take the program followed by its arguments; for more
 control, start from `SPXCommand program: 'git'` and configure it with a cascade of `arguments:`,
 `workingDirectory:`, `environmentAt:put:`, `withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:`
 (with `SPXStreamWiring pipe`, `inherit` or `null`), `input:` for a text to read, `stdinFrom:` / `stdoutTo:` / `stderrTo:` for files,

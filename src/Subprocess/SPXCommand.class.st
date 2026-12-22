@@ -430,6 +430,13 @@ SPXCommand class >> program: aStringOrFileReference arguments: aCollection [
 ]
 
 { #category : 'running' }
+SPXCommand class >> outputOf: aProgramAndArguments [
+	"The text a program writes to stdout, without its last line end. Signal SPXNonZeroExit when the program does not exit with 0. See #run: for aProgramAndArguments."
+
+	^ SPXUtf8Decoder withoutLineEnd: (self runChecked: aProgramAndArguments) stdoutString
+]
+
+{ #category : 'running' }
 SPXCommand class >> run: aProgramAndArguments [
 	"Run a program to its end, in one line. Answer its Result.
 	aProgramAndArguments is the program followed by its arguments, #('git' 'status'), or the program alone, 'ls'. It is never split into words."
