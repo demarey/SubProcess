@@ -76,7 +76,7 @@ SPXUnsupportedSystemTest >> testVersionsAreComparedNumberByNumber [
 SPXUnsupportedSystemTest >> testThePlatformsKnowWhatTheShimNeeds [
 
 	self assert: MacOSXPlatform new subprocessMinimumSystem printString equals: 'macOS 10.15'.
-	self assert: UnixPlatform new subprocessMinimumSystem printString equals: 'glibc 2.29'.
+	self assert: UnixPlatform new subprocessMinimumSystem printString equals: 'glibc 2.24'.
 	self assert: WinPlatform new subprocessMinimumSystem printString equals: 'Windows 10.0'
 ]
 

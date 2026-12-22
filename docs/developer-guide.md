@@ -224,7 +224,8 @@ downloaded from `https://github.com/pharo-project/SubProcess/releases/download/l
   image, or was built for another processor than the VM (`file` on both tells).
 - **`SPXUnsupportedSystem`.** The library could not be loaded and the system is below the minimum its
   platform class answers in `subprocessMinimumSystem`. Raise those minimums when the C code starts
-  using a newer system function, or when the released binaries are built on a newer system.
+  using a newer system function, or when the released binaries are built on a newer system. A function that
+  only some calls need can be looked up by name instead, like the one that sets a working directory on Linux.
 - **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SPXSubprocessLibrary` still matches
   the header, and that `abiVersion` was bumped with it.
 - **A C test fails only sometimes.** Suspect the test's own waiting first: the fixtures give a child

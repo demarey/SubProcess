@@ -109,7 +109,7 @@ The Pharo tests run with the library next to the image:
 SPX_TEST_HELPER=$PWD/build/spx_test_helper pharo Pharo.image st scripts/run-pharo-tests.st
 ```
 
-Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.
+Minimum systems: macOS 10.15, Linux with glibc 2.24 (2.29 to set a working directory), Windows 10.
 
 ## Licence
 

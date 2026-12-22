@@ -98,10 +98,12 @@ of a Pharo VM is slow, and `posix_spawn` reports a missing program directly as a
    by the Shim itself, read-only for stdin and truncated or created for output, so a relative path is
    relative to the image; an *inherited* one gets nothing.
 2. **Describe the child's setup** as `posix_spawn` file actions: `dup2` each child end onto 0, 1, 2
-   (this also clears close-on-exec for the copy), `dup2(1, 2)` when stderr is merged, then change
-   directory. The VM opens its own files and sockets without close-on-exec, and the child must not
+   (this also clears close-on-exec for the copy), `dup2(1, 2)` when stderr is merged, and change
+   directory. glibc has the latter only since 2.29, so on Linux the function is looked up by name: with an
+   older one the library still loads, and only a spawn that sets a working directory is refused, before any
+   file is opened. The VM opens its own files and sockets without close-on-exec, and the child must not
    get them: on macOS the `POSIX_SPAWN_CLOEXEC_DEFAULT` flag passes only the descriptors the file
-   actions name (an *inherited* Stream is named with `addinherit_np`); on Linux, where glibc 2.29 has
+   actions name (an *inherited* Stream is named with `addinherit_np`); on Linux, where an older glibc has
    no "close from" action, every descriptor above 2 listed in `/proc/self/fd` and not close-on-exec
    gets a close action.
 3. **Pin the program path.** The directory change happens before the program is looked up, so a

@@ -28,6 +28,12 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+# Before glibc 2.34, dlsym and pthread_sigmask are in libraries of their own.
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  set(SYSTEM_LIBRARIES Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
 # Warnings are errors only in a standalone build: a parent build decides its own policy.
 if(MSVC)
   add_compile_options(/W4 /D_CRT_SECURE_NO_WARNINGS)
@@ -46,6 +52,7 @@ endif()
 # its import library (Windows), which nothing links against, stays in this build directory.
 add_library(spx_subprocess SHARED ${SOURCES})
 target_include_directories(spx_subprocess PUBLIC include)
+target_link_libraries(spx_subprocess PRIVATE ${SYSTEM_LIBRARIES})
 set_target_properties(spx_subprocess PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 if(WIN32)
   set_target_properties(spx_subprocess PROPERTIES PREFIX "")
@@ -62,6 +69,7 @@ if(SPX_BUILD_TESTS)
   add_executable(spx_tests test/spx_tests.c test/spx_fixture.c test/spx_process_tests.c test/spx_stream_tests.c
                  test/spx_program_tests.c ${SOURCES})
   target_include_directories(spx_tests PRIVATE include test)
+  target_link_libraries(spx_tests PRIVATE ${SYSTEM_LIBRARIES})
   set_target_properties(spx_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
