@@ -22,6 +22,12 @@ else()
 endif()
 set(SOURCES ${BACKEND} src/spx_common.c)
 
+# The C runtime is linked into the library: Windows does not come with VCRUNTIME140.dll, and without it
+# the library cannot be loaded. A machine with Visual Studio, such as those of the CI, never shows it.
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # Warnings are errors only in a standalone build: a parent build decides its own policy.
 if(MSVC)
   add_compile_options(/W4 /D_CRT_SECURE_NO_WARNINGS)

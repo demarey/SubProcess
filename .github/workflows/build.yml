@@ -38,6 +38,18 @@ jobs:
           find build \( -name spx_tests -o -name spx_tests.exe -o -name spx_test_helper -o -name spx_test_helper.exe \) -type f -exec cp {} out/ \;
           ls -l out
 
+      # The runner has the Visual C++ runtime, a user's Windows may not: the tests alone cannot tell.
+      - name: Check that the library does not need the Visual C++ runtime
+        if: runner.os == 'Windows'
+        run: |
+          # A DLL names each DLL it depends on in plain text in its import table, so searching the binary
+          # for the name is enough: -a reads the binary as text, -i because it is stored as VCRUNTIME140.dll.
+          # The pattern also covers vcruntime140_1.dll and later versions.
+          if grep -aiE 'vcruntime[0-9_]*\.dll' 'out/${{ matrix.library }}' > /dev/null; then
+            echo "::error::${{ matrix.library }} depends on the Visual C++ runtime, which Windows does not ship"
+            exit 1
+          fi
+
       - name: Test the shim
         run: out/spx_tests "$PWD/out/$(cd out && ls spx_test_helper*)" -v
 

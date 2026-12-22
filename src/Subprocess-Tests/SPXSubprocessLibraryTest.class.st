@@ -84,3 +84,19 @@ SPXSubprocessLibraryTest >> testAMissingLibraryIsSignalledWithWhatToDo [
 			self assert: (error messageText includesSubstring: 'spx_missing').
 			self assert: (error messageText includesSubstring: 'Pharo VM that ships it') ]
 ]
+
+{ #category : 'tests - finding the library' }
+SPXSubprocessLibraryTest >> testALibraryThatCannotBeOpenedIsNotSaidToBeAbsent [
+
+	| file |
+	file := FileReference newTempFilePrefix: 'spx_unusable' suffix: '.dll'.
+	file writeStreamDo: [ :stream | stream nextPutAll: 'not a library' ].
+	[
+	self
+		should: [ SPXLibraryNotFound signalFor: file fullName because: (Error new messageText: 'the reason') ]
+		raise: SPXLibraryNotFound
+		withExceptionDo: [ :error |
+			self assert: (error messageText includesSubstring: 'the file exists').
+			self assert: (error messageText includesSubstring: 'the reason').
+			self deny: (error messageText includesSubstring: 'neither next to the image') ] ] ensure: [ file ensureDelete ]
+]

@@ -12,7 +12,10 @@ Class {
 { #category : 'signalling' }
 SPXLibraryNotFound class >> signalFor: aLibraryName because: anError [
 
-	^ self signal: 'The Subprocess C library ' , aLibraryName
-		  , ' could not be loaded: it is neither next to the image nor shipped with this VM. Use a Pharo VM that ships it, or load the Subprocess baseline again to download it. ('
+	| explanation |
+	explanation := aLibraryName asFileReference exists
+		ifTrue: [ 'the file exists, but the system cannot open it. It may be damaged, built for another processor, or need another library that is missing.' ]
+		ifFalse: [ 'it is neither next to the image nor shipped with this VM. Use a Pharo VM that ships it, or load the Subprocess baseline again to download it.' ].
+	^ self signal: 'The Subprocess C library ' , aLibraryName , ' could not be loaded: ' , explanation , ' ('
 		  , anError messageText asString , ')'
 ]
