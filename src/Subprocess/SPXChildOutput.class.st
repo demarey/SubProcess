@@ -110,11 +110,14 @@ SPXChildOutput >> upToEnd [
 		  sink takeAll ]
 ]
 
-{ #category : 'waiting' }
-SPXChildOutput >> waitForMore [
-	"Suspend the active Pharo Process until there is something to read or I have ended"
+{ #category : 'reading' }
+SPXChildOutput >> upToLineEnd [
+	"The bytes of the next line, its line feed included. The last line may have none; no bytes at the end. Suspends the active Pharo Process until the line is complete."
 
-	monitor critical: [ monitor waitWhile: [ ended not and: [ self hasUnread not ] ] ]
+	^ monitor critical: [
+		  | line |
+		  monitor waitWhile: [ (line := sink takeLine) isNil and: [ ended not ] ].
+		  line ifNil: [ sink takeAll ] ]
 ]
 
 { #category : 'servicing' }

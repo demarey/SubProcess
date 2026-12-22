@@ -847,3 +847,40 @@ SPXChildProcessTest >> testEveryoneWaitingForTheResultGetsAllTheOutput [
 	spawner poller tick.
 	self assert: (results collect: [ :each | each stdoutString ]) asArray equals: #( 'out' 'out' )
 ]
+
+{ #category : 'tests - text' }
+SPXChildProcessTest >> testReadingALineLeavesTheFollowingOnesToTheResult [
+
+	| child |
+	child := self spawn.
+	backend lastChild writeStdout: ('one' , String lf , 'two' , String lf , 'three') utf8Encoded; exitWith: 0.
+	spawner poller tick.
+	self assert: child stdout text nextLine equals: 'one'.
+	self assert: child result stdoutString equals: 'two' , String lf , 'three'
+]
+
+{ #category : 'tests - text' }
+SPXChildProcessTest >> testAnOutputIsNotAtEndWhileLinesAreLeft [
+
+	| child |
+	child := self spawn.
+	backend lastChild writeStdout: ('one' , String lf , 'two') utf8Encoded; exitWith: 0.
+	spawner poller tick.
+	child stdout text nextLine.
+	self deny: child stdout atEnd.
+	child stdout text nextLine.
+	self assert: child stdout atEnd
+]
+
+{ #category : 'tests - output' }
+SPXChildProcessTest >> testBytesCanBeReadLineByLineWithTheirLineEnds [
+	"In an encoding of one's own choice, here cp850"
+
+	| child |
+	child := self spawn.
+	backend lastChild writeStdout: #[ 130 116 130 13 10 102 105 110 ]; exitWith: 0.
+	spawner poller tick.
+	self assert: (child stdout upToLineEnd decodeWith: 'cp850') equals: 'été' , String crlf.
+	self assert: child stdout upToLineEnd equals: 'fin' asByteArray.
+	self assert: child stdout upToLineEnd isEmpty
+]

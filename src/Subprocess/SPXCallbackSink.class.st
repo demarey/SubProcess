@@ -49,3 +49,9 @@ SPXCallbackSink >> takeAll [
 
 	^ self ensureReadable
 ]
+
+{ #category : 'reading' }
+SPXCallbackSink >> takeLine [
+
+	^ self ensureReadable
+]

@@ -40,3 +40,10 @@ SPXOutputSink >> takeAll [
 
 	^ self subclassResponsibility
 ]
+
+{ #category : 'reading' }
+SPXOutputSink >> takeLine [
+	"Answer and forget the bytes of the first line, its line feed included. Answer nil if there is no complete line."
+
+	^ self subclassResponsibility
+]

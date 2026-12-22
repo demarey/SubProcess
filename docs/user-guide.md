@@ -197,6 +197,7 @@ child waitForExit.           "exit code 0"
 | Message | Answers | Waits? |
 |---|---|---|
 | `upToEnd` | all remaining bytes | until the Stream ends |
+| `upToLineEnd` | the bytes of the next line, its line end included; none at the end | until the line is complete |
 | `nextAvailable` | the bytes collected since the last read, possibly none | never |
 | `atEnd` | whether nothing is left and nothing more will come | never |
 
@@ -368,6 +369,7 @@ When you know the encoding, work on the bytes with Pharo's own conversions:
 
 ```smalltalk
 result stdout decodeWith: 'cp850'.
+child stdout upToLineEnd decodeWith: 'cp850'.     "one line at a time"
 child stdout upToEnd decodeWith: 'utf16le'.
 child stdin nextPutAll: ('café' encodeWith: 'cp1252').
 ```
@@ -378,6 +380,7 @@ child stdin nextPutAll: ('café' encodeWith: 'cp1252').
 - `encodeWith:` signals the same error for a character the encoding cannot express, before anything
   is written.
 - Pharo treats an encoding name it does not know as UTF-8, without an error: check the spelling.
+- `upToLineEnd` ends a line at the byte 10. Do not use it for UTF-16, where that cuts a character in two.
 - `nextAvailable` can cut a character of a multi-byte encoding in two. Single-byte encodings are safe.
 
 ## Things that surprise people
