@@ -78,7 +78,19 @@ as the working directory, the environment or the wiring of the streams matter:
 	run.
 ```
 
-`run` gives the child no input: its stdin is closed at once.
+Give the child something to read with `input:`, a string or a ByteArray:
+
+```smalltalk
+result := (SPXCommand program: 'sort') input: 'pear
+apple
+'; run.
+result stdoutString.       "'apple
+pear
+'"
+```
+
+That is all it can read: its stdin is closed after it, or at once without `input:`. A child that ends
+without reading everything, as `head` does, is no error.
 
 Two variants signal an error instead of leaving the check to you:
 
@@ -115,6 +127,7 @@ command
 | `withoutEnvironmentVariable: 'NAME'` | leave out one environment variable of the image |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
 | `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
+| `input: 'text'` | all the child can read from stdin: a string, written as UTF-8, or a ByteArray |
 | `stdinFrom:` / `stdoutTo:` / `stderrTo:` | read stdin from a file, or write stdout or stderr to one, see below |
 | `mergeStderr` | stderr arrives on stdout, in the order written |
 | `showConsole` | Windows only: let the child open a console window |
@@ -376,7 +389,7 @@ system (`cp1252` in Western Europe and the US), if Pharo has an encoder for it.
 | the console code page (`cp850`, `cp437`), as many system tools do | correct through `shellCommand:`, which switches the console to UTF-8; started directly, accented letters are wrong |
 | UTF-16 | wrong: decode the bytes yourself |
 
-`nextPutAllText:` always writes UTF-8.
+`nextPutAllText:` and `input:` always write a string as UTF-8.
 
 When you know the encoding, work on the bytes with Pharo's own conversions:
 
@@ -385,6 +398,7 @@ result stdout decodeWith: 'cp850'.
 child stdout upToLineEnd decodeWith: 'cp850'.     "one line at a time"
 child stdout upToEnd decodeWith: 'utf16le'.
 child stdin nextPutAll: ('café' encodeWith: 'cp1252').
+command input: ('café' encodeWith: 'cp1252').
 ```
 
 - `decodeWith:` signals `ZnCharacterEncodingError` on a byte the encoding does not define. With

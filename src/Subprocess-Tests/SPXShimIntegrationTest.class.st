@@ -416,3 +416,21 @@ SPXShimIntegrationTest >> testFileReferencesReachTheChildAsPaths [
 	result := (SPXCommand program: self helperPath asFileReference arguments: { 'args'. directory }) runIn: spawner.
 	self assert: result stdoutString equals: '[' , directory fullName , ']'
 ]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testALargeInputOfACommandComesBackFromTheChild [
+
+	| megabyte result |
+	megabyte := ByteArray new: 1048576 withAll: 120.
+	result := ((self helper: #( 'echo' )) input: megabyte) runWithTimeout: 20 seconds in: spawner.
+	self assert: result stdout size equals: megabyte size.
+	self assert: result stdout equals: megabyte
+]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testAChildThatEndsWithoutReadingItsInputStillHasAResult [
+
+	| result |
+	result := ((self helper: #( 'exit' '3' )) input: (ByteArray new: 1048576)) runWithTimeout: 20 seconds in: spawner.
+	self assert: result exitStatus exitCode equals: 3
+]

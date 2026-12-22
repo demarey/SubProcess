@@ -20,6 +20,7 @@ Class {
 		'environmentOverrides',
 		'removedEnvironmentVariables',
 		'inheritsEnvironment',
+		'input',
 		'stdinWiring',
 		'stdoutWiring',
 		'stderrWiring',
@@ -123,6 +124,19 @@ SPXCommand >> mergeStderr [
 	mergesStderr := true
 ]
 
+{ #category : 'configuring' }
+SPXCommand >> input: aStringOrByteArray [
+	"All the Child Process gets to read from stdin, which is closed after it. A string is written as UTF-8. It replaces any other source given for stdin.
+	A Child Process that does not read all of it is no error."
+
+	aStringOrByteArray isNumber ifTrue: [
+		SPXError signal: 'The input is a string or a ByteArray, not ' , aStringOrByteArray printString ].
+	stdinWiring := SPXStreamWiring pipe.
+	input := aStringOrByteArray isString
+		         ifTrue: [ aStringOrByteArray utf8Encoded ]
+		         ifFalse: [ aStringOrByteArray asByteArray copy ]
+]
+
 { #category : 'testing' }
 SPXCommand >> mergesStderr [
 
@@ -161,7 +175,7 @@ SPXCommand >> program [
 
 { #category : 'running' }
 SPXCommand >> run [
-	"Run me to my end, without input. Answer the Result. Only the active Pharo Process waits."
+	"Run me to my end, with no input but the one given with #input:. Answer the Result. Only the active Pharo Process waits."
 
 	^ self runIn: SPXSpawner default
 ]
@@ -185,7 +199,7 @@ SPXCommand >> runCheckedIn: aSpawner [
 { #category : 'running' }
 SPXCommand >> runIn: aSpawner [
 
-	^ (self spawnWithoutInputIn: aSpawner) result
+	^ (self spawnWithoutMoreInputIn: aSpawner) result
 ]
 
 { #category : 'running' }
@@ -202,7 +216,7 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 	| child |
 	aDuration isNumber ifTrue: [
 		SPXError signal: 'A timeout is a duration, such as 5 seconds, not ' , aDuration printString ].
-	child := self spawnWithoutInputIn: aSpawner.
+	child := self spawnWithoutMoreInputIn: aSpawner.
 	^ (child resultWithin: aDuration) ifNil: [
 		  child kill.
 		  SPXTimeout
@@ -242,11 +256,14 @@ SPXCommand >> spawn [
 { #category : 'running' }
 SPXCommand >> spawnIn: aSpawner [
 
-	^ aSpawner spawn: self
+	| child |
+	child := aSpawner spawn: self.
+	input ifNotNil: [ child stdin sendAllAndClose: input ].
+	^ child
 ]
 
 { #category : 'private' }
-SPXCommand >> spawnWithoutInputIn: aSpawner [
+SPXCommand >> spawnWithoutMoreInputIn: aSpawner [
 
 	| child |
 	child := self spawnIn: aSpawner.
@@ -278,7 +295,8 @@ SPXCommand >> stderrWiring [
 SPXCommand >> stdin: aWiring [
 
 	aWiring isString ifTrue: [ SPXError signal: 'To read stdin from a file, use stdinFrom:' ].
-	stdinWiring := aWiring
+	stdinWiring := aWiring.
+	input := nil
 ]
 
 { #category : 'configuring' }

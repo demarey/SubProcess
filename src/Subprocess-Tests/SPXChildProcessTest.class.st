@@ -976,3 +976,16 @@ SPXChildProcessTest >> testLinesGivenToACallbackCannotBeReadAsWell [
 	self should: [ child stdout text nextLine ] raise: SPXError.
 	self should: [ child stdout upToEnd ] raise: SPXError
 ]
+
+{ #category : 'tests - input' }
+SPXChildProcessTest >> testSendingAllTheInputToAChildThatHasAlreadyEndedIsNoError [
+	"It may end before the image gets to send it"
+
+	| child |
+	child := self spawn.
+	backend lastChild exitWith: 0.
+	spawner poller tick.
+	child stdin sendAllAndClose: 'too late' asByteArray.
+	self assert: backend lastChild received isEmpty.
+	self assert: child result isSuccess
+]

@@ -176,3 +176,81 @@ SPXRunningCommandTest >> testANonZeroExitWithoutStderrSaysOnlyTheExitStatus [
 	self assert: (self messageOfAFailureWithStderr: '') equals: 'tool: exit code 2'.
 	self assert: (self messageOfAFailureWithStderr: String lf) equals: 'tool: exit code 2'
 ]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testTheInputOfACommandReachesTheChildWhoseStdinIsThenClosed [
+
+	self inBackground: [ (self command input: 'héllo') runIn: spawner ].
+	spawner poller tick; tick.
+	self assert: backend lastChild received equals: 'héllo' utf8Encoded.
+	self assert: backend lastChild hasStdinClosed.
+	backend lastChild writeStdout: 'done' asByteArray; exitWith: 0.
+	spawner poller tick.
+	self assert: outcome stdoutString equals: 'done'
+]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testTheInputOfACommandCanBeBytes [
+
+	| bytes command |
+	bytes := #[ 0 255 10 ] copy.
+	command := self command input: bytes.
+	bytes at: 1 put: 99.
+	command spawnIn: spawner.
+	spawner poller tick.
+	self assert: backend lastChild received equals: #[ 0 255 10 ]
+]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testAChildThatDoesNotReadAllItsInputIsNoError [
+	"As head does: it ends once it has what it wants"
+
+	self inBackground: [ (self command input: 'more than it wants') runCheckedIn: spawner ].
+	backend lastChild breakStdin; writeStdout: 'more' asByteArray; exitWith: 0.
+	spawner poller tick.
+	self assert: outcome stdoutString equals: 'more'
+]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testRunWithTimeoutDoesNotWaitLongerForAChildThatNeverReadsItsInput [
+
+	| finished |
+	finished := Semaphore new.
+	[
+	outcome := [ (self command input: 'ignored') runWithTimeout: 20 milliSeconds in: spawner ]
+		           on: SPXTimeout
+		           do: [ :timeout | timeout ].
+	finished signal ] forkAt: Processor userInterruptPriority.
+	backend lastChild acceptAtMost: 0.
+	spawner poller tick.
+	self deny: (finished waitTimeoutMilliseconds: 2000).
+	self assert: outcome class equals: SPXTimeout.
+	self assert: backend lastChild stopRequests equals: #( #kill )
+]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testSpawningACommandWithInputDoesNotWaitAndNothingMoreCanBeWritten [
+
+	| child |
+	child := (self command input: 'all of it') spawnIn: spawner.
+	self assert: backend lastChild received isEmpty.
+	self should: [ child stdin nextPutAllText: 'more' ] raise: SPXBrokenPipe.
+	spawner poller tick; tick.
+	self assert: backend lastChild received equals: 'all of it' asByteArray.
+	self assert: backend lastChild hasStdinClosed
+]
+
+{ #category : 'tests - input' }
+SPXRunningCommandTest >> testTheLastSourceGivenForStdinIsUsed [
+
+	| fromFile fromInput |
+	fromFile := self command input: 'unused'; stdinFrom: '/data/in.txt'; yourself.
+	fromFile spawnIn: spawner.
+	spawner poller tick.
+	self assert: backend lastChild received isEmpty.
+	self assert: fromFile stdinWiring equals: (SPXStreamWiring file: '/data/in.txt').
+	fromInput := self command stdinFrom: '/data/in.txt'; input: 'used'; yourself.
+	fromInput spawnIn: spawner.
+	spawner poller tick.
+	self assert: backend lastChild received equals: 'used' asByteArray
+]

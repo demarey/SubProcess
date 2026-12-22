@@ -20,6 +20,11 @@ result := SPXCommand run: #('git' 'status' '--short').
 result isSuccess.
 result stdoutString.
 
+"Give it something to read"
+((SPXCommand program: 'sort') input: 'b
+a
+'; run) stdoutString.
+
 "Signal an error on a non-zero exit, or when it takes too long"
 SPXCommand runChecked: #('make').
 (SPXCommand program: 'make') runWithTimeout: 30 seconds.
@@ -43,7 +48,7 @@ child onExit: [ :status | Transcript show: status printString; cr ].
 `SPXCommand run:`, `runChecked:` and `spawn:` take the program followed by its arguments; for more
 control, start from `SPXCommand program: 'git'` and configure it with a cascade of `arguments:`,
 `workingDirectory:`, `environmentAt:put:`, `withoutInheritedEnvironment`, `stdin:` / `stdout:` / `stderr:`
-(with `SPXStreamWiring pipe`, `inherit` or `null`), `stdinFrom:` / `stdoutTo:` / `stderrTo:` for files,
+(with `SPXStreamWiring pipe`, `inherit` or `null`), `input:` for a text to read, `stdinFrom:` / `stdoutTo:` / `stderrTo:` for files,
 `mergeStderr` and `showConsole`; send `copy` for a
 variant that leaves the original alone. `SPXCommand runShellCommand: 'ls | wc -l'`
 runs a command line through `/bin/sh` or `cmd.exe` (`shellCommand:` for a Command to configure first);

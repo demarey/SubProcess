@@ -379,3 +379,9 @@ SPXCommandTest >> assertRefused: aBlock saying: aString [
 
 	self should: aBlock raise: SPXError whoseDescriptionIncludes: aString description: 'the error says what to write'
 ]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testANumberIsRefusedAsInput [
+
+	self assertRefused: [ (SPXCommand program: 'cat') input: 5 ] saying: 'a string or a ByteArray'
+]

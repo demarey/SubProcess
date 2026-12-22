@@ -176,6 +176,18 @@ SPXChildInput class >> stream: aStreamIdOrNil poller: aPoller monitor: aMonitor 
 	^ self new setStream: aStreamIdOrNil poller: aPoller monitor: aMonitor
 ]
 
+{ #category : 'writing' }
+SPXChildInput >> sendAllAndClose: bytes [
+	"Write bytes and close, without waiting. Nobody is told if the Child Process does not read them all, which it may even have ended without."
+
+	monitor critical: [
+		closed ifTrue: [ ^ self ].
+		unsent := (unsent allButFirst: sentCount) , bytes.
+		sentCount := 0.
+		closeRequested := true ].
+	poller wake
+]
+
 { #category : 'initialization' }
 SPXChildInput >> setStream: aStreamIdOrNil poller: aPoller monitor: aMonitor [
 
