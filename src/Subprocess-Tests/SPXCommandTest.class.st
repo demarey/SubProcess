@@ -346,10 +346,10 @@ SPXCommandTest >> testAValueThatIsNeitherAStringNorAFileReferenceFailsWhereItIsG
 
 	| command |
 	command := SPXCommand program: 'git'.
-	self should: [ command arguments: { 'status'. nil } ] raise: MessageNotUnderstood.
-	self should: [ command arguments: #( '-n' 5 ) ] raise: MessageNotUnderstood.
-	self should: [ command environmentAt: 'PORT' put: 8080 ] raise: MessageNotUnderstood.
-	self should: [ SPXCommand program: nil ] raise: MessageNotUnderstood
+	self assertRefused: [ command arguments: { 'status'. nil } ] saying: 'nil is neither a string nor a file reference'.
+	self assertRefused: [ command arguments: #( '-n' 5 ) ] saying: '5 is neither a string nor a file reference'.
+	self assertRefused: [ command environmentAt: 'PORT' put: 8080 ] saying: '8080 is neither'.
+	self assertRefused: [ SPXCommand program: nil ] saying: 'nil is neither'
 ]
 
 { #category : 'tests - given values' }

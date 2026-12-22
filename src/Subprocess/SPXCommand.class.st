@@ -378,6 +378,8 @@ SPXCommand >> ensureSuccess: aResult [
 SPXCommand >> textOf: aStringOrFileReference [
 	"What the Child Process receives. The path of a file is absolute: the Child Process may run in another directory than the image."
 
+	(aStringOrFileReference isNil or: [ aStringOrFileReference isNumber ]) ifTrue: [
+		SPXError signal: aStringOrFileReference printString , ' is neither a string nor a file reference' ].
 	^ aStringOrFileReference isString
 		  ifTrue: [ aStringOrFileReference asString ]
 		  ifFalse: [ aStringOrFileReference asFileReference fullName ]
