@@ -64,6 +64,20 @@ SPXChildProcess >> finish [
 	exitCallbacks do: [ :each | self scheduleExitCallback: each ]
 ]
 
+{ #category : 'private' }
+SPXChildProcess >> hasEndedOutputs [
+	"Whether nothing more will come from stdout and stderr"
+
+	^ stdout isEnded and: [ stderr isEnded ]
+]
+
+{ #category : 'private' }
+SPXChildProcess >> hasPendingResult [
+	"Whether I am still running, or something may still come from my outputs. Never the case once the image is detached from me."
+
+	^ self isAttached and: [ self isRunning or: [ self hasEndedOutputs not ] ]
+]
+
 { #category : 'initialization' }
 SPXChildProcess >> initialize [
 
@@ -86,7 +100,7 @@ SPXChildProcess >> isAttached [
 SPXChildProcess >> isComplete [
 	"Whether I have ended and nothing of mine is left to transfer"
 
-	^ self isRunning not and: [ stdin hasWork not and: [ stdout isEnded and: [ stderr isEnded ] ] ]
+	^ self isRunning not and: [ stdin hasWork not and: [ self hasEndedOutputs ] ]
 ]
 
 { #category : 'testing' }
@@ -258,6 +272,14 @@ SPXChildProcess >> waitForExitFor: aDuration [
 	monitor critical: [ monitor waitWhile: [ self isRunning and: [ self isAttached ] ] upTo: aDuration ].
 	self isRunning ifTrue: [ self attachedProcess ].
 	^ exitStatus
+]
+
+{ #category : 'waiting' }
+SPXChildProcess >> resultWithin: aDuration [
+	"Like #result, but give up after aDuration and answer nil. I keep running, and what I wrote can still be read."
+
+	monitor critical: [ monitor waitWhile: [ self hasPendingResult ] upTo: aDuration ].
+	^ self hasPendingResult ifFalse: [ self result ]
 ]
 
 { #category : 'private' }

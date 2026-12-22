@@ -1,5 +1,5 @@
 "
-I am signalled by SPXCommand>>#runWithTimeout: when the Child Process was still running after the given time and has been killed. I carry what it had written until then.
+I am signalled by SPXCommand>>#runWithTimeout: when the Child Process or its output had not ended after the given time. The Child Process has been killed if it was still running. I carry what it had written until then.
 "
 Class {
 	#name : 'SPXTimeout',
@@ -18,7 +18,7 @@ SPXTimeout class >> signalFor: aCommand after: aDuration stdout: stdoutBytes std
 
 	^ self new
 		  setStdout: stdoutBytes stderr: stderrBytes;
-		  signal: aCommand printString , ': still running after ' , aDuration printString
+		  signal: aCommand printString , ': not finished after ' , aDuration printString
 ]
 
 { #category : 'initialization' }

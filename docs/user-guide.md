@@ -88,7 +88,9 @@ SPXCommand runChecked: #( 'make' ).                      "SPXNonZeroExit unless 
 ```
 
 `SPXNonZeroExit` carries the whole result (`error result stderrString`). `SPXTimeout` carries what the
-child had written until it was killed (`error stdout`, `error stderr`).
+child had written until then (`error stdout`, `error stderr`). The time covers the output too: if the
+child has ended but left a background process that keeps its stdout or stderr open, `SPXTimeout` is
+signalled as well, and that process is not killed.
 
 A program that cannot be started at all — not found, not executable — signals `SPXSpawnFailed`
 from any of these, with the reason given by the operating system.
@@ -223,7 +225,8 @@ produce their output only after their input ended, so do not forget it.
 |---|---|
 | `waitForExit` | the Exit Status, once the child has ended |
 | `waitForExitFor: 5 seconds` | the Exit Status, or `nil` if it is still running; the child keeps running |
-| `result` | waits for the end, answers an `SPXResult` like `run` does |
+| `result` | an `SPXResult` like `run` does, once the child and its output have ended |
+| `resultWithin: 5 seconds` | the same, or `nil` if they have not ended by then; the child keeps running |
 | `isRunning`, `exitStatus`, `pid`, `isAttached`, `wasStopped` | the state right now, without waiting, see below |
 
 An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended by a signal —
@@ -335,7 +338,7 @@ All are subclasses of `SPXError`.
 |---|---|
 | `SPXSpawnFailed` | the program could not be started |
 | `SPXNonZeroExit` | `runChecked` and the exit code was not 0 |
-| `SPXTimeout` | `runWithTimeout:` and the time was up |
+| `SPXTimeout` | `runWithTimeout:` and the time was up before the child and its output had ended |
 | `SPXBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
 | `SPXInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
 | `SPXLibraryNotFound` | no C library can be loaded: none next to the image and none shipped with the VM, or the one found cannot be opened |
@@ -392,7 +395,7 @@ gigabytes. Read as you go, use a callback, or wire the Stream to `SPXStreamWirin
 
 **`upToEnd` can outlast the child.** A Stream ends when *every* process holding it has closed it. If
 your child starts a background process of its own that keeps stdout open, `upToEnd`, `result` and
-`run` wait for that one too. `waitForExit` does not.
+`run` wait for that one too. `waitForExit` does not, and `runWithTimeout:` gives up when the time is up.
 
 **Children do not see a terminal.** Connected to pipes, many programs change behaviour: no colours,
 no progress bars, output held back in large blocks. If you need lines as they are produced, look for

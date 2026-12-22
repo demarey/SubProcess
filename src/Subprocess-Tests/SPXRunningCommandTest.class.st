@@ -109,3 +109,22 @@ SPXRunningCommandTest >> testRunWithTimeoutKillsAChildThatTakesTooLong [
 	self assert: backend lastChild stopRequests equals: #( #kill ).
 	self assert: outcome stdout equals: 'so far' asByteArray
 ]
+
+{ #category : 'tests' }
+SPXRunningCommandTest >> testRunWithTimeoutDoesNotWaitLongerForAnOutputThatOutlastsTheChild [
+	"As when the child left a background process behind that holds its stdout"
+
+	| finished |
+	finished := Semaphore new.
+	[
+	outcome := [ self command runWithTimeout: 100 milliSeconds in: spawner ]
+		           on: SPXTimeout
+		           do: [ :timeout | timeout ].
+	finished signal ] forkAt: Processor userInterruptPriority.
+	backend lastChild writeStdout: 'so far' asByteArray; endWithoutEndingOutputs: (SPXExitStatus exitCode: 0).
+	spawner poller tick.
+	self deny: (finished waitTimeoutMilliseconds: 2000).
+	self assert: outcome class equals: SPXTimeout.
+	self assert: outcome stdout equals: 'so far' asByteArray.
+	self assert: backend lastChild stopRequests isEmpty
+]

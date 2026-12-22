@@ -799,3 +799,26 @@ SPXChildProcessTest >> testStoppingAChildThatHasEndedDoesNotMarkItAsStopped [
 	child kill.
 	self deny: child wasStopped
 ]
+
+{ #category : 'tests - result' }
+SPXChildProcessTest >> testWaitingForTheResultWithADeadlineAnswersNilWhileAnOutputIsOpen [
+
+	| child |
+	child := self spawn.
+	self assert: (child resultWithin: 5 milliSeconds) isNil.
+	backend lastChild writeStdout: 'out' asByteArray; endWithoutEndingOutputs: (SPXExitStatus exitCode: 0).
+	spawner poller tick.
+	self assert: (child resultWithin: 5 milliSeconds) isNil.
+	backend lastChild endOutputs.
+	spawner poller tick.
+	self assert: (child resultWithin: 5 milliSeconds) stdoutString equals: 'out'
+]
+
+{ #category : 'tests - result' }
+SPXChildProcessTest >> testWaitingForTheResultOfAReleasedChildIsRefused [
+
+	| child |
+	child := self spawn.
+	child release.
+	self should: [ child resultWithin: 5 milliSeconds ] raise: SPXInvalidHandle
+]

@@ -188,7 +188,8 @@ SPXCommand >> runIn: aSpawner [
 
 { #category : 'running' }
 SPXCommand >> runWithTimeout: aDuration [
-	"Like #run, but if I am still running after aDuration, kill me and signal SPXTimeout"
+	"Like #run, but if I have not ended or my output has not ended after aDuration, kill me and signal SPXTimeout.
+	My output outlasts me when I leave a background process behind that holds it; that process is not killed."
 
 	^ self runWithTimeout: aDuration in: SPXSpawner default
 ]
@@ -198,14 +199,13 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 
 	| child |
 	child := self spawnWithoutInputIn: aSpawner.
-	(child waitForExitFor: aDuration) ifNil: [
-		child kill.
-		SPXTimeout
-			signalFor: self
-			after: aDuration
-			stdout: child stdout nextAvailable
-			stderr: child stderr nextAvailable ].
-	^ child result
+	^ (child resultWithin: aDuration) ifNil: [
+		  child kill.
+		  SPXTimeout
+			  signalFor: self
+			  after: aDuration
+			  stdout: child stdout nextAvailable
+			  stderr: child stderr nextAvailable ]
 ]
 
 { #category : 'initialization' }
