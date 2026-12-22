@@ -81,7 +81,7 @@ Things to know:
 ```smalltalk
 Metacello new
 	baseline: 'Subprocess';
-	repository: 'github://pharo-project/SubProcess:v1.0.0/src';
+	repository: 'github://pharo-project/SubProcess:v1.0.1/src';
 	load.
 ```
 
