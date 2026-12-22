@@ -1,7 +1,7 @@
 "
 I am signalled when the Shim cannot be loaded because the operating system is not one it supports: older than what it needs, or of another kind. My message says what is needed and what is there.
 
-What is needed is known by each platform (see OSPlatform>>#subprocessMinimumSystem and its overrides): macOS 10.15 and glibc 2.29 because the Shim sets the working directory of a child with posix_spawn_file_actions_addchdir_np, Windows 10 because it needs the Universal C Runtime.
+What is needed is known by each platform (see OSPlatform>>#subprocessMinimumSystem and its overrides): macOS 10.15 because the Shim sets the working directory of a child with posix_spawn_file_actions_addchdir_np, glibc 2.24 because posix_spawn reports a missing program since then, Windows 10 because it needs the Universal C Runtime.
 "
 Class {
 	#name : 'SPXUnsupportedSystem',

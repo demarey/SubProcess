@@ -1,8 +1,40 @@
 /* Which program runs, with which arguments, environment and working directory. */
 #include "spx_fixture.h"
 
+#ifdef __GLIBC__
+#include <gnu/libc-version.h>
+#endif
+
+/* Linux: a child can be given a working directory since glibc 2.29. */
+static int can_set_a_working_directory(void) {
+#ifdef __GLIBC__
+    int major = 0, minor = 0;
+    sscanf(gnu_get_libc_version(), "%d.%d", &major, &minor);
+    return major > 2 || (major == 2 && minor >= 29);
+#else
+    return 1;
+#endif
+}
+
 TEST child_runs_in_the_given_working_directory(void) {
+    if (!can_set_a_working_directory()) SKIPm("needs glibc 2.29");
     ASSERT_STR_EQ(ROOT_DIRECTORY, stdout_of(spawn_with((spawn_options){.args = {"cwd"}, .cwd = ROOT_DIRECTORY})));
+    PASS();
+}
+
+TEST working_directory_that_cannot_be_set_fails_the_spawn(void) {
+    if (can_set_a_working_directory()) SKIPm("this system can set it");
+    const char *output = test_file("spx-kept"), *argv[] = {helper, "cwd", NULL}, *paths[] = {NULL, output, NULL};
+    char message[512];
+    spx_id process = 0, streams[3];
+    int os_error = 0;
+    write_test_file(output, "kept");
+    ASSERT_INT(SPX_ERROR, spx_spawn(helper, argv, NULL, ROOT_DIRECTORY, SPX_NULL, SPX_FILE, SPX_NULL, paths, 0,
+                                    &process, streams, &os_error));
+    ASSERT_INT(SPX_CWD_UNSUPPORTED, os_error);
+    spx_error_message(os_error, message, sizeof message);
+    ASSERTm(message, strstr(message, "working directory") && strstr(message, "glibc 2.29") && strstr(message, "this system has"));
+    ASSERT_STR_EQ("kept", contents_of(output));
     PASS();
 }
 
@@ -116,6 +148,7 @@ TEST cmd_runs_a_command_line_given_verbatim(void) {
 SUITE(programs_and_arguments) {
     use_fixture();
     RUN_TEST(child_runs_in_the_given_working_directory);
+    RUN_TEST(working_directory_that_cannot_be_set_fails_the_spawn);
     RUN_TEST(child_inherits_the_environment_by_default);
     RUN_TEST(given_environment_replaces_the_inherited_one);
     RUN_TEST(arguments_reach_the_child_unchanged);

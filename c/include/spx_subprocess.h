@@ -34,7 +34,11 @@ typedef int64_t spx_id;
 #define SPX_OK 0
 #define SPX_WOULD_BLOCK -1 /* nothing can be transferred right now; try again later */
 #define SPX_EOF -2         /* the Stream has ended */
-#define SPX_ERROR -3       /* `*os_error` holds the operating-system error code */
+#define SPX_ERROR -3       /* `*os_error` holds the operating-system error code, or the one below */
+
+/* The error code of spx_spawn where the system cannot give a child a working directory: Linux before
+ * glibc 2.29. No operating-system error code is negative. */
+#define SPX_CWD_UNSUPPORTED -1
 
 /* Streams of a Child Process, also the indexes into the `streams` of spx_spawn. */
 #define SPX_STDIN 0

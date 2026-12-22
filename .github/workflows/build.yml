@@ -11,13 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `minimum` is the oldest macOS or glibc the library must run on, as documented.
         include:
-          - { os: macos-15,         system: macosx,  processor: arm64, library: libspx_subprocess.dylib, extension: dylib }
-          - { os: macos-15-intel,   system: macosx,  processor: x64,   library: libspx_subprocess.dylib, extension: dylib }
-          - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libspx_subprocess.so,    extension: so }
+          - { os: macos-15,         system: macosx,  processor: arm64, library: libspx_subprocess.dylib, extension: dylib, minimum: "11.0" }
+          - { os: macos-15-intel,   system: macosx,  processor: x64,   library: libspx_subprocess.dylib, extension: dylib, minimum: "10.15" }
+          - { os: ubuntu-22.04,     system: unix,    processor: x64,   library: libspx_subprocess.so,    extension: so,    minimum: "2.24" }
           # Disabled for now: get.pharo.org has no stable Pharo 14 VM for Linux arm64
           # (pharo-vm-Linux-aarch64-stable.zip answers 404), so the Pharo tests cannot run.
-          # - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libspx_subprocess.so,    extension: so }
+          # - { os: ubuntu-22.04-arm, system: unix,    processor: arm64, library: libspx_subprocess.so,    extension: so,    minimum: "2.24" }
           - { os: windows-latest,   system: windows, processor: x64,   library: spx_subprocess.dll,      extension: dll }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -27,9 +28,28 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build the shim
+        if: runner.os != 'Linux'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '10.15'
         run: |
           cmake -S c -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release
+
+      # On an old Linux, so that the library runs there and on every later one: Ubuntu 18.04 has glibc 2.27,
+      # which cannot set a working directory, and CMake 3.10, the oldest one supported. The tests run there
+      # as well as on the runner, whose glibc can. CMake 3.10 has no -S and -B.
+      - name: Build and test the shim on an old Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/repository" -w /repository ubuntu:18.04 bash -exc '
+            apt-get update -q
+            apt-get install -qy --no-install-recommends gcc make cmake libc6-dev
+            mkdir build
+            cd build
+            cmake ../c -DCMAKE_BUILD_TYPE=Release
+            cmake --build .
+            ./spx_tests "$PWD/spx_test_helper" -v
+          '
 
       - name: Collect the binaries
         run: |
@@ -37,6 +57,10 @@ jobs:
           find build -name '${{ matrix.library }}' -exec cp {} out/ \;
           find build \( -name spx_tests -o -name spx_tests.exe -o -name spx_test_helper -o -name spx_test_helper.exe \) -type f -exec cp {} out/ \;
           ls -l out
+
+      - name: Check that the library runs on the oldest system supported
+        if: runner.os != 'Windows'
+        run: scripts/check-minimum-system.sh 'out/${{ matrix.library }}' '${{ matrix.minimum }}'
 
       # The runner has the Visual C++ runtime, a user's Windows may not: the tests alone cannot tell.
       - name: Check that the library does not need the Visual C++ runtime

@@ -51,7 +51,7 @@ make -C c test lib
 
 That builds into `build/`, runs the C tests, and produces `libspx_subprocess.dylib` or `.so`.
 
-On any platform with CMake (the only way on Windows):
+On any platform with CMake 3.10 or later, 3.15 with Visual Studio (the only way on Windows):
 
 ```bash
 cmake -S c -B build && cmake --build build && ctest --test-dir build --output-on-failure
@@ -200,6 +200,10 @@ The Pharo code downloads the binary of the release named by `SPXSubprocessLibrar
    `spx_subprocess-<family>-<processor>.<extension>` — for example `spx_subprocess-unix-x64.so`,
    where the family is Pharo's `OSPlatform current family` in lower case.
 
+The binaries must run on the oldest systems the documentation names, not only on those of the CI. So the
+Linux one is built on Ubuntu 18.04, the macOS ones for macOS 10.15 (11.0 on arm64, the first there is), and
+`scripts/check-minimum-system.sh` fails the build if a library needs a newer system.
+
 The tag and `releaseVersion` must agree, or loading the baseline looks for binaries that do not
 exist.
 
@@ -212,6 +216,7 @@ downloaded from `https://github.com/pharo-project/SubProcess/releases/download/l
 | | State |
 |---|---|
 | macOS arm64 and x64, Linux x64, Windows x64 | CI runs the C tests and the Pharo tests on each push |
+| Ubuntu 18.04 (glibc 2.27) | CI runs the C tests on each push |
 | Linux arm64 | not run and no binary released: there is no stable Pharo 14 VM for it to test with |
 
 ## When something goes wrong
@@ -224,7 +229,8 @@ downloaded from `https://github.com/pharo-project/SubProcess/releases/download/l
   image, or was built for another processor than the VM (`file` on both tells).
 - **`SPXUnsupportedSystem`.** The library could not be loaded and the system is below the minimum its
   platform class answers in `subprocessMinimumSystem`. Raise those minimums when the C code starts
-  using a newer system function, or when the released binaries are built on a newer system.
+  using a newer system function, or when the released binaries are built on a newer system. A function that
+  only some calls need can be looked up by name instead, like the one that sets a working directory on Linux.
 - **The VM crashes in an FFI call.** Check that the `ffiCall:` signature in `SPXSubprocessLibrary` still matches
   the header, and that `abiVersion` was bumped with it.
 - **A C test fails only sometimes.** Suspect the test's own waiting first: the fixtures give a child

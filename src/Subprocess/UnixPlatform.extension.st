@@ -8,9 +8,9 @@ UnixPlatform >> subprocessGlibcVersion [
 
 { #category : '*Subprocess' }
 UnixPlatform >> subprocessMinimumSystem [
-	"On Linux the Shim depends on the version of the C library, not of the kernel"
+	"On Linux the Shim depends on the version of the C library, not of the kernel. Before 2.24, posix_spawn does not report a program that is missing. Setting a working directory needs 2.29: the Shim itself says so when it cannot."
 
-	^ SPXSystemVersion named: 'glibc' version: '2.29'
+	^ SPXSystemVersion named: 'glibc' version: '2.24'
 ]
 
 { #category : '*Subprocess' }

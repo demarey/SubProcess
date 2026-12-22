@@ -32,9 +32,12 @@ for your platform — loading still succeeds and tells you so; build the library
 A library that is already next to the image is never replaced, and it is used in place of one the VM
 ships: copy a library you built next to the image to try it.
 
-The library needs macOS 10.15, Linux with glibc 2.29, or Windows 10, or later. On an older system
+The library needs macOS 10.15, Linux with glibc 2.24, or Windows 10, or later. On an older system
 it cannot be loaded, and the first spawn signals `SPXUnsupportedSystem` with what is needed and what is
-there, for example "it needs glibc 2.29 or later, this system has glibc 2.27".
+there, for example "it needs glibc 2.24 or later, this system has glibc 2.17".
+
+On Linux with a glibc older than 2.29, such as Ubuntu 18.04 or RHEL 8, everything works except
+`workingDirectory:`: a Command that sets it is not started, and signals `SPXSpawnFailed` saying why.
 
 Load only the code without the tests with `load: 'core'`.
 
@@ -138,7 +141,7 @@ command
 | Message | Effect |
 |---|---|
 | `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe; file references can be given too |
-| `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs. It must exist, or the spawn signals `SPXSpawnFailed` naming it |
+| `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs. It must exist, or the spawn signals `SPXSpawnFailed` naming it. On Linux it needs glibc 2.29 |
 | `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable; its value can be a file reference too |
 | `withoutEnvironmentVariable: 'NAME'` | leave out one environment variable of the image |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
@@ -487,4 +490,4 @@ started running.
 | text that is not UTF-8 | becomes `�` | read in the ANSI code page of the system |
 | console window | — | hidden unless `showConsole` |
 
-Minimum systems: macOS 10.15, Linux with glibc 2.29, Windows 10.
+Minimum systems: macOS 10.15, Linux with glibc 2.24 (2.29 to set a working directory), Windows 10.

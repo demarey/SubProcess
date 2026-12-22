@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "spx_subprocess.h"
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -12,6 +13,9 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __GLIBC__
+#include <gnu/libc-version.h>
+#endif
 
 extern char **environ;
 
@@ -139,7 +143,7 @@ static int keep_inherited(posix_spawn_file_actions_t *actions, int stream) {
     return posix_spawn_file_actions_addinherit_np(actions, stream);
 }
 #else
-/* Linux: glibc 2.29 has no "close from" file action, so each descriptor is closed by name. */
+/* Linux: an older glibc has no "close from" file action, so each descriptor is closed by name. */
 #include <dirent.h>
 #define SPAWN_FLAGS_KEEPING_DESCRIPTORS_OUT 0
 
@@ -196,8 +200,24 @@ static const char *pin_program_path(const char *program, const char *cwd, char a
     return absolute;
 }
 
+typedef int (*add_chdir_function)(posix_spawn_file_actions_t *, const char *);
+
+#ifdef __APPLE__
+static add_chdir_function find_add_chdir(void) {
+    return posix_spawn_file_actions_addchdir_np;
+}
+#else
+/* glibc has it since 2.29. It is looked up by name, because a library that named it could neither be built
+ * nor loaded with an older glibc, not even to spawn without a working directory. */
+static add_chdir_function find_add_chdir(void) {
+    return (add_chdir_function)dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np");
+}
+#endif
+
 static int enter_working_directory(posix_spawn_file_actions_t *actions, const char *cwd) {
-    return cwd ? posix_spawn_file_actions_addchdir_np(actions, cwd) : 0;
+    if (!cwd) return 0;
+    add_chdir_function add_chdir = find_add_chdir();
+    return add_chdir ? add_chdir(actions, cwd) : SPX_CWD_UNSUPPORTED;
 }
 
 /* The image may ignore SIGPIPE; a child must start with the default so that pipelines behave. */
@@ -248,10 +268,11 @@ static int spawn_with_setup(spawn_setup *setup, const char *program, const char 
     program = pin_program_path(program, cwd, absolute_program, &error);
     if (!error) error = restore_default_signals(&setup->attributes);
     if (!error) error = set_spawn_flags(&setup->attributes);
+    /* Before the Streams: a spawn that is refused must not have emptied the files they write to. */
+    if (!error) error = enter_working_directory(&setup->actions, cwd);
     if (!error) error = open_streams(wirings, paths, ends);
     if (!error) error = keep_other_descriptors_out(&setup->actions);
     if (!error) error = connect_streams(&setup->actions, wirings, ends);
-    if (!error) error = enter_working_directory(&setup->actions, cwd);
     if (!error) error = posix_spawnp(pid, program, &setup->actions, &setup->attributes, (char *const *)argv, environment);
     return error;
 }
@@ -379,7 +400,19 @@ void spx_release(spx_id process) {
     (void)process;
 }
 
+static const char *glibc_version(void) {
+#ifdef __GLIBC__
+    return gnu_get_libc_version();
+#else
+    return "of an unknown version";
+#endif
+}
+
 int spx_error_message(int os_error, char *message, int capacity) {
-    snprintf(message, (size_t)capacity, "%s", strerror(os_error));
+    if (os_error == SPX_CWD_UNSUPPORTED)
+        snprintf(message, (size_t)capacity, "setting a working directory needs glibc 2.29 or later, this system has glibc %s",
+                 glibc_version());
+    else
+        snprintf(message, (size_t)capacity, "%s", strerror(os_error));
     return SPX_OK;
 }
