@@ -236,15 +236,19 @@ child waitForExit.           "exit code 0"
 | `nextAvailable` | the bytes collected since the last read, possibly none | never |
 | `atEnd` | whether nothing is left and nothing more will come | never |
 
-`child stdout text` reads the same Stream as text (see [Text and encodings](#text-and-encodings)), with `upToEnd`, `nextAvailable` and
-`nextLine`. `nextLine` waits for a complete line and answers it without its line end, or `nil` at the
-end. A character cut in two by a read is decoded once its second half arrives. Bytes that cannot be
+`child stdout text` reads the same Stream as text (see [Text and encodings](#text-and-encodings)), with `upToEnd`, `nextAvailable`,
+`nextLine` and `linesDo:`. `nextLine` waits for a complete line and answers it without its line end, or `nil` at the
+end. `linesDo:` evaluates a block with each line as soon as it is complete, until the end. A character cut in two by a read is decoded once its second half arrives. Bytes that cannot be
 decoded never signal an error.
 
 ```smalltalk
 child := (SPXCommand program: 'ping') arguments: #( '-c' '3' 'pharo.org' ); spawn.
-[ (line := child stdout text nextLine) isNotNil ] whileTrue: [ Transcript show: line; cr ].
+child stdout text linesDo: [ :line | Transcript show: line; cr ].
+child result isSuccess.
 ```
+
+This is the simplest way to follow a child line by line and then check how it ended: after `linesDo:`
+every line has been seen, and `result` still holds the Exit Status and stderr.
 
 ### Writing
 
@@ -341,7 +345,8 @@ child onExit: [ :status | Transcript show: 'done: ' , status printString; cr ].
 ```
 
 - The blocks run in a Pharo Process of their own, one per child, in order. The exit block runs after
-  the last output block.
+  the last output block. `waitForExit` does not wait for the blocks: do what needs all the output in the
+  exit block, or read with [`linesDo:`](#reading) instead.
 - `onStdoutLine:` and `onStderrLine:` give whole lines, as text without their line end (see
   [Text and encodings](#text-and-encodings)). Text without a line end, such as a prompt or a progress
   bar, arrives only once the line is finished or the output ends.

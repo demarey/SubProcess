@@ -43,6 +43,11 @@ b
 '"
 child waitForExit.           "exit code 0"
 
+"Follow it line by line, then check how it ended"
+child := SPXCommand spawn: #('make').
+child stdout text linesDo: [ :line | Transcript show: line; cr ].
+child result isSuccess.
+
 "Or be called back"
 child := (SPXCommand program: 'ping') arguments: #('-c' '3' 'pharo.org'); spawn.
 child onStdoutLine: [ :line | Transcript show: line; cr ].

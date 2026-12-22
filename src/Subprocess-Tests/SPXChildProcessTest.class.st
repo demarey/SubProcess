@@ -1008,3 +1008,38 @@ SPXChildProcessTest >> assertNumbersAreRefusedAsTheTimeToWaitFor: child [
 	{ [ child waitForExitFor: 5 ]. [ child resultWithin: 5 ] } do: [ :wait |
 		self should: wait raise: SPXError whoseDescriptionIncludes: '5 seconds' description: 'the error shows a duration' ]
 ]
+
+{ #category : 'tests - text' }
+SPXChildProcessTest >> testLinesArriveWhileTheChildRuns [
+
+	| child lines ended |
+	child := self spawn.
+	lines := OrderedCollection new.
+	ended := false.
+	self inBackground: [
+		child stdout text linesDo: [ :line | lines add: line ].
+		ended := true ].
+	backend lastChild writeStdout: ('one' , String lf , String crlf , 'tw') utf8Encoded.
+	spawner poller tick.
+	self assert: lines asArray equals: #( 'one' '' ).
+	self deny: ended.
+	backend lastChild writeStdout: 'o' utf8Encoded; exitWith: 0.
+	spawner poller tick.
+	self assert: lines asArray equals: #( 'one' '' 'two' ).
+	self assert: ended
+]
+
+{ #category : 'tests - text' }
+SPXChildProcessTest >> testTheResultCanBeAskedForAfterTheLines [
+
+	| child |
+	child := self spawn.
+	backend lastChild
+		writeStdout: ('one' , String lf) utf8Encoded;
+		writeStderr: 'bad' utf8Encoded;
+		exitWith: 2.
+	spawner poller tick.
+	child stdout text linesDo: [ :line |  ].
+	self assert: child result exitCode equals: 2.
+	self assert: child result stderrString equals: 'bad'
+]

@@ -1,5 +1,5 @@
 "
-I read an output Stream of a Child Process as UTF-8 text. Line ends are left as the Child Process wrote them, except by #nextLine, which answers lines without them.
+I read an output Stream of a Child Process as UTF-8 text. Line ends are left as the Child Process wrote them, except by #nextLine and #linesDo:, which give lines without them.
 
 I take from the output only what I answer: what was not read as text yet can still be read as bytes, or found in the Result.
 "
@@ -37,6 +37,14 @@ SPXTextOutput >> initialize [
 
 	super initialize.
 	decoder := SPXUtf8Decoder new
+]
+
+{ #category : 'reading' }
+SPXTextOutput >> linesDo: aBlock [
+	"Evaluate aBlock with each line, without its line end, as soon as it is complete. Suspends the active Pharo Process until the Stream has ended."
+
+	| line |
+	[ (line := self nextLine) isNotNil ] whileTrue: [ aBlock value: line ]
 ]
 
 { #category : 'reading' }
