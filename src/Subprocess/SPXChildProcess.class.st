@@ -28,7 +28,8 @@ Class {
 		'exitCallbacks',
 		'finished',
 		'failure',
-		'stopped'
+		'stopped',
+		'result'
 	],
 	#category : 'Subprocess-Children',
 	#package : 'Subprocess',
@@ -175,11 +176,11 @@ SPXChildProcess >> release [
 
 { #category : 'accessing' }
 SPXChildProcess >> result [
-	"My Exit Status and everything I wrote. Suspends the active Pharo Process until I have ended."
+	"My Exit Status and everything I wrote that was not read before. Suspends the active Pharo Process until I and my outputs have ended.
+	Taking the output empties my Streams, so the Result is kept: whoever asks again gets the same one."
 
-	| status |
-	status := self waitForExit.
-	^ SPXResult exitStatus: status stdout: stdout upToEnd stderr: stderr upToEnd
+	monitor critical: [ monitor waitWhile: [ self hasPendingResult ] ].
+	^ monitor critical: [ result ifNil: [ result := self takeResult ] ]
 ]
 
 { #category : 'private' }
@@ -236,6 +237,13 @@ SPXChildProcess >> stopWith: aBlock [
 		self isRunning ifTrue: [
 			aBlock value: self attachedProcess.
 			stopped := true ] ]
+]
+
+{ #category : 'private' }
+SPXChildProcess >> takeResult [
+	"Only once nothing more will come from my outputs: taking what they hold then never waits"
+
+	^ SPXResult exitStatus: self waitForExit stdout: stdout upToEnd stderr: stderr upToEnd
 ]
 
 { #category : 'stopping' }

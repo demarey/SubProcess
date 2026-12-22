@@ -229,6 +229,9 @@ produce their output only after their input ended, so do not forget it.
 | `resultWithin: 5 seconds` | the same, or `nil` if they have not ended by then; the child keeps running |
 | `isRunning`, `exitStatus`, `pid`, `isAttached`, `wasStopped` | the state right now, without waiting, see below |
 
+The `SPXResult` holds the output that was not read before. It can be asked for again: the child keeps it
+and answers the same one, while its Streams are then empty.
+
 An Exit Status answers `isSuccess`, `exitCode`, and — if the child was ended by a signal —
 `wasTerminatedBySignal` and `terminationSignal`; `exitCode` is then `nil`.
 

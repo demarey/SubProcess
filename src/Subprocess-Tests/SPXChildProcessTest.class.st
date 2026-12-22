@@ -822,3 +822,28 @@ SPXChildProcessTest >> testWaitingForTheResultOfAReleasedChildIsRefused [
 	child release.
 	self should: [ child resultWithin: 5 milliSeconds ] raise: SPXInvalidHandle
 ]
+
+{ #category : 'tests - result' }
+SPXChildProcessTest >> testTheResultCanBeAskedAgain [
+
+	| child |
+	child := self spawn.
+	backend lastChild writeStdout: 'out' asByteArray; writeStderr: 'err' asByteArray; exitWith: 0.
+	spawner poller tick.
+	child result.
+	self assert: child result stdoutString equals: 'out'.
+	self assert: child result stderrString equals: 'err'.
+	self assert: (child resultWithin: 5 milliSeconds) stdoutString equals: 'out'
+]
+
+{ #category : 'tests - result' }
+SPXChildProcessTest >> testEveryoneWaitingForTheResultGetsAllTheOutput [
+
+	| child results |
+	child := self spawn.
+	results := OrderedCollection new.
+	2 timesRepeat: [ self inBackground: [ results add: child result ] ].
+	backend lastChild writeStdout: 'out' asByteArray; exitWith: 0.
+	spawner poller tick.
+	self assert: (results collect: [ :each | each stdoutString ]) asArray equals: #( 'out' 'out' )
+]
