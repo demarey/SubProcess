@@ -49,3 +49,10 @@ SPXResultTest >> testSucceedsWhenItsExitStatusDoes [
 	self assert: (SPXResult exitStatus: (SPXExitStatus exitCode: 0) stdout: #[  ] stderr: #[  ]) isSuccess.
 	self deny: (SPXResult exitStatus: (SPXExitStatus exitCode: 1) stdout: #[  ] stderr: #[  ]) isSuccess
 ]
+
+{ #category : 'tests' }
+SPXResultTest >> testTheExitCodeIsTheOneOfTheExitStatus [
+
+	self assert: (SPXResult exitStatus: (SPXExitStatus exitCode: 3) stdout: #[  ] stderr: #[  ]) exitCode equals: 3.
+	self assert: (SPXResult exitStatus: (SPXExitStatus terminationSignal: 9) stdout: #[  ] stderr: #[  ]) exitCode isNil
+]

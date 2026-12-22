@@ -44,7 +44,8 @@ Load only the code without the tests with `load: 'core'`.
 result := SPXCommand run: #( 'git' 'status' '--short' ).
 
 result isSuccess.          "true if the exit code is 0"
-result exitStatus.         "exit code 0"
+result exitCode.           "0, or nil if a signal ended it"
+result exitStatus.         "exit code 0, or the signal"
 result stdoutString.       "what it wrote to stdout, as text"
 result stderrString.
 result stdout.             "the same as a ByteArray"

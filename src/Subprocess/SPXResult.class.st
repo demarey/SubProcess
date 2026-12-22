@@ -30,6 +30,13 @@ SPXResult >> decode: bytes [
 ]
 
 { #category : 'accessing' }
+SPXResult >> exitCode [
+	"nil when the Child Process was terminated by a signal"
+
+	^ exitStatus exitCode
+]
+
+{ #category : 'accessing' }
 SPXResult >> exitStatus [
 
 	^ exitStatus
