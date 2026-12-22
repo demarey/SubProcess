@@ -8,7 +8,7 @@ a
 	child stdout text upToEnd.
 	child waitForExit.
 
-Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. One monitor guards everything about me, my Streams included: I create it and share it with them. Instead of reading my output, callbacks can be given with #onStdout:, #onStderr: and #onExit:.
+Waiting on me suspends only the Pharo Process that waits; the Poller keeps me up to date in the background. One monitor guards everything about me, my Streams included: I create it and share it with them. Instead of reading my output, callbacks can be given with #onStdoutLine:, #onStderrLine: and #onExit:, or with #onStdout: and #onStderr: for the bytes as they arrive.
 
 Once I have ended and all my output was collected, the image detaches from me by itself. #release detaches from me while I am still running, without stopping me.
 "
@@ -151,10 +151,24 @@ SPXChildProcess >> onStderr: aBlock [
 ]
 
 { #category : 'callbacks' }
+SPXChildProcess >> onStderrLine: aBlock [
+	"Evaluate aBlock with each line I write to stderr, as text without its line end. They can then no longer be read from #stderr."
+
+	stderr deliverLinesTo: aBlock through: deliveries
+]
+
+{ #category : 'callbacks' }
 SPXChildProcess >> onStdout: aBlock [
 	"Evaluate aBlock with the bytes I write to stdout, as they arrive. They can then no longer be read from #stdout."
 
 	stdout deliverTo: aBlock through: deliveries
+]
+
+{ #category : 'callbacks' }
+SPXChildProcess >> onStdoutLine: aBlock [
+	"Evaluate aBlock with each line I write to stdout, as text without its line end. They can then no longer be read from #stdout."
+
+	stdout deliverLinesTo: aBlock through: deliveries
 ]
 
 { #category : 'accessing' }

@@ -36,7 +36,7 @@ child waitForExit.           "exit code 0"
 
 "Or be called back"
 child := (SPXCommand program: 'ping') arguments: #('-c' '3' 'pharo.org'); spawn.
-child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
+child onStdoutLine: [ :line | Transcript show: line; cr ].
 child onExit: [ :status | Transcript show: status printString; cr ].
 ```
 

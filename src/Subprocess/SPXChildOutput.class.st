@@ -5,7 +5,7 @@ I am an output Stream of a Child Process — its stdout or stderr — seen from 
 	child stdout nextAvailable.   ""the bytes collected so far, never waits""
 	child stdout text nextLine.   ""the same, as text""
 
-Instead of being read, I can hand what is collected to a callback: see SPXChildProcess>>#onStdout:.
+Instead of being read, I can hand what is collected to a callback: see SPXChildProcess>>#onStdout: and SPXChildProcess>>#onStdoutLine:.
 "
 Class {
 	#name : 'SPXChildOutput',
@@ -46,22 +46,37 @@ SPXChildOutput >> collect: bytes [
 
 { #category : 'callbacks' }
 SPXChildOutput >> deliverTo: aBlock through: aDeliveryQueue [
-	"From now on aBlock receives what is collected, starting with what was not read yet"
+	"From now on aBlock receives the bytes that are collected, starting with what was not read yet"
+
+	self handOverTo: (SPXCallbackSink callback: aBlock deliveries: aDeliveryQueue)
+]
+
+{ #category : 'callbacks' }
+SPXChildOutput >> deliverLinesTo: aBlock through: aDeliveryQueue [
+	"From now on aBlock receives the lines that are collected, as text, starting with what was not read yet"
+
+	self handOverTo: (SPXLineCallbackSink callback: aBlock deliveries: aDeliveryQueue)
+]
+
+{ #category : 'private' }
+SPXChildOutput >> handOverTo: aSink [
+	"I may have ended already: aSink must then be told, since nothing else will"
 
 	monitor critical: [
 		| unread |
 		unread := sink takeAll.
-		sink := SPXCallbackSink callback: aBlock deliveries: aDeliveryQueue.
-		unread ifNotEmpty: [ sink accept: unread ] ]
+		sink := aSink.
+		unread ifNotEmpty: [ sink accept: unread ].
+		ended ifTrue: [ sink end ] ]
 ]
 
 { #category : 'servicing' }
 SPXChildOutput >> end [
 	"Nothing more will come"
 
-
 	monitor critical: [
 		ended := true.
+		sink end.
 		monitor signalAll ]
 ]
 

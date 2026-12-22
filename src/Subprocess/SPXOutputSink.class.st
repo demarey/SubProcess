@@ -21,6 +21,11 @@ SPXOutputSink >> accept: bytes [
 	self subclassResponsibility
 ]
 
+{ #category : 'accepting' }
+SPXOutputSink >> end [
+	"Nothing more will be accepted. May be sent more than once."
+]
+
 { #category : 'reading' }
 SPXOutputSink >> ensureReadable [
 	"Signal an error if what I accept cannot be read back"

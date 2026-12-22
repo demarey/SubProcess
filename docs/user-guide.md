@@ -300,15 +300,19 @@ Instead of reading, you can be called as things happen:
 
 ```smalltalk
 child := (SPXCommand program: 'make') spawn.
-child onStdout: [ :bytes | Transcript show: bytes utf8Decoded ].
-child onStderr: [ :bytes | Transcript show: bytes utf8Decoded ].
+child onStdoutLine: [ :line | Transcript show: line; cr ].
+child onStderrLine: [ :line | Transcript show: line; cr ].
 child onExit: [ :status | Transcript show: 'done: ' , status printString; cr ].
 ```
 
 - The blocks run in a Pharo Process of their own, one per child, in order. The exit block runs after
   the last output block.
-- Bytes arrive in chunks of arbitrary size, not line by line, and a chunk can end in the middle of a
-  character.
+- `onStdoutLine:` and `onStderrLine:` give whole lines, as text without their line end (see
+  [Text and encodings](#text-and-encodings)). Text without a line end, such as a prompt or a progress
+  bar, arrives only once the line is finished or the output ends.
+- `onStdout:` and `onStderr:` give the bytes as they arrive, in chunks of arbitrary size. A chunk can end
+  in the middle of a character, so do not decode one by itself.
+- Each Stream has one callback: setting a second one signals an error.
 - Output given to a callback can no longer be read from `stdout` / `stderr`; trying signals an error.
 - A callback set late still receives what was collected before, and `onExit:` set after the end is
   still called.
@@ -352,7 +356,7 @@ All are subclasses of `SPXError`.
 ## Text and encodings
 
 A child chooses the encoding of what it writes, and nothing announces it. `stdoutString`,
-`stderrString` and `child stdout text` read UTF-8. A byte that is not valid UTF-8 becomes `�` on macOS
+`stderrString`, `child stdout text` and the line callbacks read UTF-8. A byte that is not valid UTF-8 becomes `�` on macOS
 and Linux. On Windows, where many tools do not write UTF-8, it is read in the ANSI code page of the
 system (`cp1252` in Western Europe and the US), if Pharo has an encoder for it.
 
@@ -425,7 +429,7 @@ started running.
 | `shellCommand:` | `/bin/sh -c` | `cmd.exe /d /s /c`, the line as written, with the console in UTF-8 |
 | batch files | — | `.bat` / `.cmd` need `shellCommand:`; spawning one directly signals `SPXSpawnFailed` |
 | program lookup | `PATH` | `PATH` with the extensions of `PATHEXT`; never the current directory |
-| text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` removes both |
+| text output | line ends are `lf` | line ends are usually `crlf`; `nextLine` and the line callbacks remove both |
 | text that is not UTF-8 | becomes `�` | read in the ANSI code page of the system |
 | console window | — | hidden unless `showConsole` |
 

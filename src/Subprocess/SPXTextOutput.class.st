@@ -52,7 +52,7 @@ SPXTextOutput >> nextLine [
 
 	^ (self decode: output upToLineEnd)
 		  ifEmpty: [ nil ]
-		  ifNotEmpty: [ :line | self withoutLineEnd: line ]
+		  ifNotEmpty: [ :line | SPXUtf8Decoder withoutLineEnd: line ]
 ]
 
 { #category : 'initialization' }
@@ -66,12 +66,4 @@ SPXTextOutput >> upToEnd [
 	"All remaining text. Suspends the active Pharo Process until the Stream has ended."
 
 	^ self decode: output upToEnd
-]
-
-{ #category : 'private' }
-SPXTextOutput >> withoutLineEnd: aLine [
-
-	(aLine endsWith: String crlf) ifTrue: [ ^ aLine allButLast: 2 ].
-	(aLine endsWith: String lf) ifTrue: [ ^ aLine allButLast ].
-	^ aLine
 ]

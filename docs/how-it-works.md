@@ -289,13 +289,13 @@ message of the `SPXInvalidHandle` it signals from then on. The other children ca
 children of an earlier image session are detached without touching the Shim, because their
 identifiers then belong to someone else.
 
-Callbacks (`onStdout:`, `onStderr:`, `onExit:`) do not run in the Poller. Each child has an
+Callbacks (`onStdout:`, `onStdoutLine:`, `onExit:` …) do not run in the Poller. Each child has an
 `SPXDeliveryQueue`, a Pharo Process that exists only while there is something to deliver. A slow
 callback therefore delays neither the Poller nor other children, and one child's callbacks run in
 order: the exit callback is scheduled after the last output.
 
 Where collected bytes go is a strategy object: an `SPXCollectingSink` keeps them for reading, an
-`SPXCallbackSink` schedules the callback. That is why output given to a callback cannot be read too.
+`SPXCallbackSink` schedules the callback, an `SPXLineCallbackSink` once per line. That is why output given to a callback cannot be read too.
 
 ### Saving and restarting the image
 

@@ -884,3 +884,95 @@ SPXChildProcessTest >> testBytesCanBeReadLineByLineWithTheirLineEnds [
 	self assert: child stdout upToLineEnd equals: 'fin' asByteArray.
 	self assert: child stdout upToLineEnd isEmpty
 ]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> eventsOf: aChildProcess after: aBlock [
+	"What the line callbacks of aChildProcess and its exit callback were given, in order, once aBlock was evaluated and the child has ended"
+
+	| events done |
+	events := OrderedCollection new.
+	done := Semaphore new.
+	aChildProcess onStdoutLine: [ :line | events add: 'out ' , line ].
+	aChildProcess onStderrLine: [ :line | events add: 'err ' , line ].
+	aChildProcess onExit: [ :status |
+		events add: status.
+		done signal ].
+	aBlock value.
+	self deny: (done waitTimeoutMilliseconds: 2000).
+	^ events asArray
+]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> testLinesAreDeliveredWholeAndDecodedHoweverTheyArrive [
+	"The first chunk ends inside of a character, the second inside of a line end"
+
+	| child bytes events |
+	child := self spawn.
+	bytes := ('café' , String crlf , String lf , 'thé' , String lf) utf8Encoded.
+	events := self eventsOf: child after: [
+		          backend lastChild writeStdout: (bytes first: 4).
+		          spawner poller tick.
+		          backend lastChild writeStdout: (bytes copyFrom: 5 to: 6).
+		          spawner poller tick.
+		          backend lastChild writeStdout: (bytes allButFirst: 6); exitWith: 0.
+		          spawner poller tick ].
+	self assert: events equals: {
+			'out café'.
+			'out '.
+			'out thé'.
+			(SPXExitStatus exitCode: 0) }
+]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> testALastLineWithoutALineEndIsDeliveredBeforeTheExit [
+
+	| child events |
+	child := self spawn.
+	events := self eventsOf: child after: [
+		          backend lastChild writeStderr: 'unfinished' asByteArray; exitWith: 1.
+		          spawner poller tick ].
+	self assert: events equals: {
+			'err unfinished'.
+			(SPXExitStatus exitCode: 1) }
+]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> testLinesCollectedBeforeTheCallbackWasSetAreDeliveredToo [
+
+	| child events |
+	child := self spawn.
+	backend lastChild writeStdout: ('one' , String lf , 'two') asByteArray; exitWith: 0.
+	spawner poller tick.
+	events := self eventsOf: child after: [  ].
+	self assert: events equals: {
+			'out one'.
+			'out two'.
+			(SPXExitStatus exitCode: 0) }
+]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> testALineIsDeliveredWhileTheChildIsStillRunning [
+
+	| child delivered done |
+	child := self spawn.
+	delivered := OrderedCollection new.
+	done := Semaphore new.
+	child onStdoutLine: [ :line |
+		delivered add: line.
+		done signal ].
+	backend lastChild writeStdout: ('one' , String lf , 'tw') asByteArray.
+	spawner poller tick.
+	self deny: (done waitTimeoutMilliseconds: 2000).
+	self assert: (done waitTimeoutMilliseconds: 50).
+	self assert: delivered asArray equals: #( 'one' )
+]
+
+{ #category : 'tests - callbacks' }
+SPXChildProcessTest >> testLinesGivenToACallbackCannotBeReadAsWell [
+
+	| child |
+	child := self spawn.
+	child onStdoutLine: [ :line | ].
+	self should: [ child stdout text nextLine ] raise: SPXError.
+	self should: [ child stdout upToEnd ] raise: SPXError
+]

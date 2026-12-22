@@ -19,9 +19,15 @@ Class {
 { #category : 'decoding' }
 SPXUtf8Decoder class >> decodeAll: bytes [
 
-	| decoder |
-	decoder := self new.
-	^ (decoder decode: bytes) , decoder finish
+	^ self new decodeAll: bytes
+]
+
+{ #category : 'decoding' }
+SPXUtf8Decoder class >> withoutLineEnd: aLine [
+
+	(aLine endsWith: String crlf) ifTrue: [ ^ aLine allButLast: 2 ].
+	(aLine endsWith: String lf) ifTrue: [ ^ aLine allButLast ].
+	^ aLine
 ]
 
 { #category : 'instance creation' }
@@ -44,6 +50,20 @@ SPXUtf8Decoder >> characterForInvalidByte: aByte [
 	^ [ (fallback decodeBytes: (ByteArray with: aByte)) first ]
 		  on: ZnCharacterEncodingError
 		  do: [ :error | self replacementCharacter ]
+]
+
+{ #category : 'decoding' }
+SPXUtf8Decoder >> decodeAll: bytes [
+	"Answer the text of bytes that nothing follows"
+
+	^ (self decode: bytes) , self finish
+]
+
+{ #category : 'decoding' }
+SPXUtf8Decoder >> decodeLine: bytes [
+	"Answer the text of one whole line, without its line end"
+
+	^ self class withoutLineEnd: (self decodeAll: bytes)
 ]
 
 { #category : 'decoding' }
