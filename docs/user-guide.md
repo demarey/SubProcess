@@ -92,7 +92,7 @@ child had written until then (`error stdout`, `error stderr`). The time covers t
 child has ended but left a background process that keeps its stdout or stderr open, `SPXTimeout` is
 signalled as well, and that process is not killed.
 
-A program that cannot be started at all — not found, not executable — signals `SPXSpawnFailed`
+A program that cannot be started at all — not found, not executable, no such working directory — signals `SPXSpawnFailed`
 from any of these, with the reason given by the operating system.
 
 ## Describing what to run
@@ -109,7 +109,7 @@ command
 | Message | Effect |
 |---|---|
 | `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe |
-| `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs |
+| `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs. It must exist, or the spawn signals `SPXSpawnFailed` naming it |
 | `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable |
 | `withoutEnvironmentVariable: 'NAME'` | leave out one environment variable of the image |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |

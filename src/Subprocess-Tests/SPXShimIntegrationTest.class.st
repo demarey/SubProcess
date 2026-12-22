@@ -384,3 +384,26 @@ SPXShimIntegrationTest >> testAMissingStdinFileFailsTheSpawnAndIsNamed [
 		whoseDescriptionIncludes: file fullName
 		description: 'the failure names the file'
 ]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testAMissingWorkingDirectoryFailsTheSpawnAndIsNamed [
+
+	| missing |
+	missing := self fileNamed: 'spx-missing-directory'.
+	self
+		should: [ ((self helper: #( 'cwd' )) workingDirectory: missing) runIn: spawner ]
+		raise: SPXSpawnFailed
+		whoseDescriptionIncludes: 'the working directory ' , missing fullName , ' does not exist'
+		description: 'the failure blames the directory, not the program'
+]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testAMissingProgramIsStillBlamedWhenTheWorkingDirectoryExists [
+
+	self
+		should: [ ((SPXCommand program: '/no/such/program') workingDirectory: FileLocator temp) runIn: spawner ]
+		raise: SPXSpawnFailed
+		withExceptionDo: [ :error |
+			self assert: (error messageText beginsWith: '/no/such/program: ').
+			self deny: (error messageText includesSubstring: 'working directory') ]
+]

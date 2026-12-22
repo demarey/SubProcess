@@ -349,6 +349,18 @@ SPXCommand >> workingDirectory: aPathOrFileReference [
 	workingDirectory := aPathOrFileReference asFileReference fullName
 ]
 
+{ #category : 'accessing' }
+SPXCommand >> workingDirectoryErrorMessage [
+
+	| directory |
+	workingDirectory ifNil: [ ^ nil ].
+	directory := workingDirectory asFileReference.
+	directory isDirectory ifTrue: [ ^ nil ].
+	^ 'the working directory ' , workingDirectory , (directory exists
+		   ifTrue: [ ' is not a directory' ]
+		   ifFalse: [ ' does not exist' ])
+]
+
 { #category : 'instance creation' }
 SPXCommand class >> program: aString arguments: aCollectionOfStrings [
 

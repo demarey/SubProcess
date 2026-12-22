@@ -308,7 +308,7 @@ SPXSubprocessLibrary >> spawn: aCommand environment: anEnvironment [
 			           process: processHolder
 			           streams: streamsHolder
 			           osError: self osError ] ensure: [ arguments free ].
-		outcome = self success ifFalse: [ SPXSpawnFailed signal: aCommand summary , ': ' , self lastErrorMessage ].
+		outcome = self success ifFalse: [ self signalSpawnFailureOf: aCommand ].
 		streamIds := (0 to: 2) collect: [ :each | self idOrNil: (streamsHolder int64AtOffset: each * self sizeOfId) ].
 		streamIds first ifNotNil: [ :stdinId | self allocateWriteStateFor: stdinId ].
 		^ SPXChildIdentifiers
@@ -316,6 +316,12 @@ SPXSubprocessLibrary >> spawn: aCommand environment: anEnvironment [
 			  stdin: streamIds first
 			  stdout: streamIds second
 			  stderr: streamIds third ]
+]
+
+{ #category : 'private' }
+SPXSubprocessLibrary >> signalSpawnFailureOf: aCommand [
+
+	SPXSpawnFailed signal: aCommand summary , ': ' , (aCommand workingDirectoryErrorMessage ifNil: [ self lastErrorMessage ])
 ]
 
 { #category : 'private' }

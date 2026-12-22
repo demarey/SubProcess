@@ -276,3 +276,32 @@ SPXCommandTest >> pathOf: aString [
 
 	^ aString asFileReference fullName
 ]
+
+{ #category : 'tests - working directory' }
+SPXCommandTest >> testAMissingWorkingDirectoryHasAnErrorMessage [
+
+	| missing |
+	missing := FileReference newTempFilePrefix: 'spx-missing' suffix: ''.
+	self
+		assert: ((SPXCommand program: 'git') workingDirectory: missing) workingDirectoryErrorMessage
+		equals: 'the working directory ' , missing fullName , ' does not exist'
+]
+
+{ #category : 'tests - working directory' }
+SPXCommandTest >> testAWorkingDirectoryThatIsAFileHasAnErrorMessage [
+
+	| file |
+	file := FileReference newTempFilePrefix: 'spx-file' suffix: '.txt'.
+	file writeStreamDo: [ :stream | stream nextPutAll: 'not a directory' ].
+	[
+	self
+		assert: ((SPXCommand program: 'git') workingDirectory: file) workingDirectoryErrorMessage
+		equals: 'the working directory ' , file fullName , ' is not a directory' ] ensure: [ file ensureDelete ]
+]
+
+{ #category : 'tests - working directory' }
+SPXCommandTest >> testAnExistingWorkingDirectoryOrNoneHasNoErrorMessage [
+
+	self assert: (SPXCommand program: 'git') workingDirectoryErrorMessage isNil.
+	self assert: ((SPXCommand program: 'git') workingDirectory: FileLocator temp) workingDirectoryErrorMessage isNil
+]
