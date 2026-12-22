@@ -190,10 +190,20 @@ SPXCommand >> runChecked [
 { #category : 'running' }
 SPXCommand >> runCheckedIn: aSpawner [
 
-	| result |
-	result := self runIn: aSpawner.
-	result isSuccess ifFalse: [ SPXNonZeroExit signalFor: self result: result ].
-	^ result
+	^ self ensureSuccess: (self runIn: aSpawner)
+]
+
+{ #category : 'running' }
+SPXCommand >> runCheckedWithTimeout: aDuration [
+	"Like #runWithTimeout:, but signal SPXNonZeroExit unless I end with exit code 0"
+
+	^ self runCheckedWithTimeout: aDuration in: SPXSpawner default
+]
+
+{ #category : 'running' }
+SPXCommand >> runCheckedWithTimeout: aDuration in: aSpawner [
+
+	^ self ensureSuccess: (self runWithTimeout: aDuration in: aSpawner)
 ]
 
 { #category : 'running' }
@@ -347,6 +357,13 @@ SPXCommand >> removedEnvironmentVariables [
 	"The names of the variables of the image I leave out. A copy: changing it does not change me."
 
 	^ removedEnvironmentVariables copy
+]
+
+{ #category : 'private' }
+SPXCommand >> ensureSuccess: aResult [
+
+	aResult isSuccess ifFalse: [ SPXNonZeroExit signalFor: self result: aResult ].
+	^ aResult
 ]
 
 { #category : 'private' }

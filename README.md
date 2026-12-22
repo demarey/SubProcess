@@ -25,9 +25,10 @@ result stdoutString.
 a
 '; run) stdoutString.
 
-"Signal an error on a non-zero exit, or when it takes too long"
+"Signal an error on a non-zero exit, when it takes too long, or both"
 SPXCommand runChecked: #('make').
 (SPXCommand program: 'make') runWithTimeout: 30 seconds.
+(SPXCommand program: 'make') runCheckedWithTimeout: 30 seconds.
 
 "Talk to a running child"
 child := SPXCommand spawn: #('sort').

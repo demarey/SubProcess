@@ -254,3 +254,37 @@ SPXRunningCommandTest >> testTheLastSourceGivenForStdinIsUsed [
 	spawner poller tick.
 	self assert: backend lastChild received equals: 'used' asByteArray
 ]
+
+{ #category : 'tests - checked with timeout' }
+SPXRunningCommandTest >> testRunCheckedWithTimeoutKillsAChildThatTakesTooLong [
+
+	| finished |
+	finished := Semaphore new.
+	[
+	outcome := [ self command runCheckedWithTimeout: 20 milliSeconds in: spawner ]
+		           on: SPXTimeout
+		           do: [ :timeout | timeout ].
+	finished signal ] forkAt: Processor userInterruptPriority.
+	self deny: (finished waitTimeoutMilliseconds: 2000).
+	self assert: outcome class equals: SPXTimeout.
+	self assert: backend lastChild stopRequests equals: #( #kill )
+]
+
+{ #category : 'tests - checked with timeout' }
+SPXRunningCommandTest >> testRunCheckedWithTimeoutSignalsANonZeroExitInTime [
+
+	self inBackground: [ self command runCheckedWithTimeout: 5 seconds in: spawner ].
+	backend lastChild exitWith: 2.
+	spawner poller tick.
+	self assert: outcome class equals: SPXNonZeroExit.
+	self assert: outcome result exitStatus exitCode equals: 2
+]
+
+{ #category : 'tests - checked with timeout' }
+SPXRunningCommandTest >> testRunCheckedWithTimeoutAnswersTheResultOfASuccessfulChild [
+
+	self inBackground: [ self command runCheckedWithTimeout: 5 seconds in: spawner ].
+	backend lastChild writeStdout: 'done' asByteArray; exitWith: 0.
+	spawner poller tick.
+	self assert: outcome stdoutString equals: 'done'
+]

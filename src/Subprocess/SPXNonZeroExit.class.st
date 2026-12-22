@@ -1,5 +1,5 @@
 "
-I am signalled by SPXCommand>>#runChecked when the Child Process did not end with exit code 0. I carry its Result, and my message ends with the last lines it wrote to stderr.
+I am signalled by SPXCommand>>#runChecked and SPXCommand>>#runCheckedWithTimeout: when the Child Process did not end with exit code 0. I carry its Result, and my message ends with the last lines it wrote to stderr.
 "
 Class {
 	#name : 'SPXNonZeroExit',

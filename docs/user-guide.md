@@ -92,11 +92,12 @@ pear
 That is all it can read: its stdin is closed after it, or at once without `input:`. A child that ends
 without reading everything, as `head` does, is no error.
 
-Two variants signal an error instead of leaving the check to you:
+Three variants signal an error instead of leaving the check to you:
 
 ```smalltalk
 SPXCommand runChecked: #( 'make' ).                      "SPXNonZeroExit unless it exits with 0"
 (SPXCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPXTimeout"
+(SPXCommand program: 'make') runCheckedWithTimeout: 30 seconds. "both"
 ```
 
 The message of `SPXNonZeroExit` ends with the last lines of stderr, and it carries the whole result
@@ -367,8 +368,8 @@ All are subclasses of `SPXError`.
 | Error | When |
 |---|---|
 | `SPXSpawnFailed` | the program could not be started |
-| `SPXNonZeroExit` | `runChecked` and the exit code was not 0 |
-| `SPXTimeout` | `runWithTimeout:` and the time was up before the child and its output had ended |
+| `SPXNonZeroExit` | `runChecked` or `runCheckedWithTimeout:`, and the exit code was not 0 |
+| `SPXTimeout` | `runWithTimeout:` or `runCheckedWithTimeout:`, and the time was up before the child and its output had ended |
 | `SPXBrokenPipe` | writing to a stdin the child no longer reads, or that was closed |
 | `SPXInvalidHandle` | waiting on or stopping a child that was released, or spawned before the image was restarted |
 | `SPXLibraryNotFound` | no C library can be loaded: none next to the image and none shipped with the VM, or the one found cannot be opened |

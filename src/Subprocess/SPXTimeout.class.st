@@ -1,5 +1,5 @@
 "
-I am signalled by SPXCommand>>#runWithTimeout: when the Child Process or its output had not ended after the given time. The Child Process has been killed if it was still running. I carry what it had written until then.
+I am signalled by SPXCommand>>#runWithTimeout: and SPXCommand>>#runCheckedWithTimeout: when the Child Process or its output had not ended after the given time. The Child Process has been killed if it was still running. I carry what it had written until then.
 "
 Class {
 	#name : 'SPXTimeout',
