@@ -42,7 +42,7 @@ SPXSubprocessLibrary class >> abiVersion [
 SPXSubprocessLibrary class >> releaseVersion [
 	"The release of github.com/pharo-project/SubProcess whose binaries I work with"
 
-	^ '0.1.0'
+	^ '1.0.0'
 ]
 
 { #category : 'accessing' }

@@ -193,8 +193,9 @@ And the rules the caller follows. Each has one owner in Pharo, and the fake back
 
 The Pharo code downloads the binary of the release named by `SPXSubprocessLibrary class>>releaseVersion`.
 
-1. Set `releaseVersion` to the new version, for example `'0.2.0'`.
-2. Commit, then tag `v0.2.0` and push the tag.
+1. Set `releaseVersion` to the new version, for example `'1.1.0'`, and name it in the loading instructions of
+   the README and the user guide.
+2. Commit, push `main` and wait for its build to pass, then tag `v1.1.0` and push the tag.
 3. CI builds and tests each platform and attaches the binaries to the release, named
    `spx_subprocess-<family>-<processor>.<extension>` — for example `spx_subprocess-unix-x64.so`,
    where the family is Pharo's `OSPlatform current family` in lower case.
@@ -210,13 +211,8 @@ downloaded from `https://github.com/pharo-project/SubProcess/releases/download/l
 
 | | State |
 |---|---|
-| macOS arm64 | C tests and Pharo tests pass |
-| Linux | never run; same source file as macOS except the SIGPIPE handling |
-| Windows | compiles with MinGW, never run |
-| CMake build, CI workflow | never run |
-| binary download on load | needs a first release |
-
-Expect the first CI run to find problems in the last four.
+| macOS arm64 and x64, Linux x64, Windows x64 | CI runs the C tests and the Pharo tests on each push |
+| Linux arm64 | not run and no binary released: there is no stable Pharo 14 VM for it to test with |
 
 ## When something goes wrong
 
