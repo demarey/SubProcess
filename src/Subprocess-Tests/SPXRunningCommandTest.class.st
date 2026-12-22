@@ -288,3 +288,46 @@ SPXRunningCommandTest >> testRunCheckedWithTimeoutAnswersTheResultOfASuccessfulC
 	spawner poller tick.
 	self assert: outcome stdoutString equals: 'done'
 ]
+
+{ #category : 'private' }
+SPXRunningCommandTest >> interrupt: aBlock [
+	"Terminate the Pharo Process that evaluates aBlock while it waits"
+
+	| waiting |
+	waiting := aBlock forkAt: Processor userInterruptPriority.
+	self deny: waiting isTerminated.
+	waiting terminate
+]
+
+{ #category : 'tests - interrupted' }
+SPXRunningCommandTest >> testAnInterruptedRunKillsTheChild [
+
+	self interrupt: [ self command runIn: spawner ].
+	self assert: backend lastChild stopRequests equals: #( #kill )
+]
+
+{ #category : 'tests - interrupted' }
+SPXRunningCommandTest >> testAnInterruptedRunWithTimeoutKillsTheChild [
+
+	self interrupt: [ self command runWithTimeout: 5 seconds in: spawner ].
+	self assert: backend lastChild stopRequests equals: #( #kill )
+]
+
+{ #category : 'tests - interrupted' }
+SPXRunningCommandTest >> testAnInterruptedWaitOnASpawnedChildLeavesItRunning [
+
+	| child |
+	child := self command spawnIn: spawner.
+	self interrupt: [ child result ].
+	self assert: backend lastChild stopRequests isEmpty
+]
+
+{ #category : 'tests - interrupted' }
+SPXRunningCommandTest >> testARunWhoseChildIsLostSaysSo [
+	"As after a restart of the image: there is nothing left to kill"
+
+	self inBackground: [ self command runIn: spawner ].
+	spawner abandonChildren.
+	self assert: outcome class equals: SPXInvalidHandle.
+	self assert: backend lastChild stopRequests isEmpty
+]

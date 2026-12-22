@@ -137,6 +137,13 @@ SPXCommand >> input: aStringOrByteArray [
 		         ifFalse: [ aStringOrByteArray asByteArray copy ]
 ]
 
+{ #category : 'private' }
+SPXCommand >> killIfInterrupted: aChildProcess during: aBlock [
+	"Nobody else knows aChildProcess: once the wait for it is given up, nobody could stop it any more"
+
+	^ aBlock ifCurtailed: [ aChildProcess isAttached ifTrue: [ aChildProcess kill ] ]
+]
+
 { #category : 'testing' }
 SPXCommand >> mergesStderr [
 
@@ -175,7 +182,7 @@ SPXCommand >> program [
 
 { #category : 'running' }
 SPXCommand >> run [
-	"Run me to my end, with no input but the one given with #input:. Answer the Result. Only the active Pharo Process waits."
+	"Run me to my end, with no input but the one given with #input:. Answer the Result. Only the active Pharo Process waits; if it is terminated meanwhile, I am killed."
 
 	^ self runIn: SPXSpawner default
 ]
@@ -209,7 +216,9 @@ SPXCommand >> runCheckedWithTimeout: aDuration in: aSpawner [
 { #category : 'running' }
 SPXCommand >> runIn: aSpawner [
 
-	^ (self spawnWithoutMoreInputIn: aSpawner) result
+	| child |
+	child := self spawnWithoutMoreInputIn: aSpawner.
+	^ self killIfInterrupted: child during: [ child result ]
 ]
 
 { #category : 'running' }
@@ -226,7 +235,7 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 	| child |
 	SPXError refuseNumberAsDuration: aDuration.
 	child := self spawnWithoutMoreInputIn: aSpawner.
-	^ (child resultWithin: aDuration) ifNil: [
+	^ (self killIfInterrupted: child during: [ child resultWithin: aDuration ]) ifNil: [
 		  child kill.
 		  SPXTimeout
 			  signalFor: self

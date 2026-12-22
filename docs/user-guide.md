@@ -106,6 +106,9 @@ child had written until then (`error stdout`, `error stderr`). The time covers t
 child has ended but left a background process that keeps its stdout or stderr open, `SPXTimeout` is
 signalled as well, and that process is not killed.
 
+If you interrupt any of these while it waits — you terminate its Pharo Process, or press the interrupt key
+and close the debugger — the child is killed. A child you started with `spawn` is left running.
+
 A program that cannot be started at all — not found, not executable, no such working directory — signals `SPXSpawnFailed`
 from any of these, with the reason given by the operating system.
 
