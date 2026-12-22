@@ -204,7 +204,7 @@ exist.
 
 Each push to `main` that passes the build also publishes its binaries, under the same names, to the
 prerelease `latest-dev`: its tag is moved to that commit and its files are replaced. They can be
-downloaded from `https://github.com/demarey/SubProcess/releases/download/latest-dev/<name>`.
+downloaded from `https://github.com/pharo-project/SubProcess/releases/download/latest-dev/<name>`.
 
 ## What has been run, and what has not
 

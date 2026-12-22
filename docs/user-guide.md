@@ -19,7 +19,7 @@ meanwhile.
 ```smalltalk
 Metacello new
 	baseline: 'Subprocess';
-	repository: 'github://demarey/SubProcess:main/src';
+	repository: 'github://pharo-project/SubProcess:main/src';
 	load.
 ```
 
