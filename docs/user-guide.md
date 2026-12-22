@@ -87,7 +87,8 @@ SPXCommand runChecked: #( 'make' ).                      "SPXNonZeroExit unless 
 (SPXCommand program: 'make') runWithTimeout: 30 seconds. "kills it and signals SPXTimeout"
 ```
 
-`SPXNonZeroExit` carries the whole result (`error result stderrString`). `SPXTimeout` carries what the
+The message of `SPXNonZeroExit` ends with the last lines of stderr, and it carries the whole result
+(`error result stderrString`). `SPXTimeout` carries what the
 child had written until then (`error stdout`, `error stderr`). The time covers the output too: if the
 child has ended but left a background process that keeps its stdout or stderr open, `SPXTimeout` is
 signalled as well, and that process is not killed.
