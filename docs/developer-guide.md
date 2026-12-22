@@ -200,6 +200,10 @@ The Pharo code downloads the binary of the release named by `SPXSubprocessLibrar
    `spx_subprocess-<family>-<processor>.<extension>` — for example `spx_subprocess-unix-x64.so`,
    where the family is Pharo's `OSPlatform current family` in lower case.
 
+The binaries must run on the oldest systems the documentation names, not only on those of the CI. So the
+Linux one is built on Ubuntu 18.04, the macOS ones for macOS 10.15 (11.0 on arm64, the first there is), and
+`scripts/check-minimum-system.sh` fails the build if a library needs a newer system.
+
 The tag and `releaseVersion` must agree, or loading the baseline looks for binaries that do not
 exist.
 
@@ -212,6 +216,7 @@ downloaded from `https://github.com/pharo-project/SubProcess/releases/download/l
 | | State |
 |---|---|
 | macOS arm64 and x64, Linux x64, Windows x64 | CI runs the C tests and the Pharo tests on each push |
+| Ubuntu 18.04 (glibc 2.27) | CI runs the C tests on each push |
 | Linux arm64 | not run and no binary released: there is no stable Pharo 14 VM for it to test with |
 
 ## When something goes wrong
