@@ -385,3 +385,16 @@ SPXCommandTest >> testANumberIsRefusedAsInput [
 
 	self assertRefused: [ (SPXCommand program: 'cat') input: 5 ] saying: 'a string or a ByteArray'
 ]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testATextGivenToStdinIsRefusedMentioningInput [
+
+	self assertRefused: [ (SPXCommand program: 'cat') stdin: 'some text' ] saying: 'input:'
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testWhatIsNeitherAStringNorBytesIsRefusedAsInput [
+
+	{ 'data.txt' asFileReference. FileLocator home. nil } do: [ :each |
+		self assertRefused: [ (SPXCommand program: 'cat') input: each ] saying: 'stdinFrom:' ]
+]

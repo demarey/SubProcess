@@ -129,8 +129,8 @@ SPXCommand >> input: aStringOrByteArray [
 	"All the Child Process gets to read from stdin, which is closed after it. A string is written as UTF-8. It replaces any other source given for stdin.
 	A Child Process that does not read all of it is no error."
 
-	aStringOrByteArray isNumber ifTrue: [
-		SPXError signal: 'The input is a string or a ByteArray, not ' , aStringOrByteArray printString ].
+	aStringOrByteArray isCollection ifFalse: [
+		SPXError signal: 'The input is a string or a ByteArray, not ' , aStringOrByteArray printString , '. To read a file, use stdinFrom:' ].
 	stdinWiring := SPXStreamWiring pipe.
 	input := aStringOrByteArray isString
 		         ifTrue: [ aStringOrByteArray utf8Encoded ]
@@ -312,7 +312,7 @@ SPXCommand >> stderrWiring [
 { #category : 'configuring' }
 SPXCommand >> stdin: aWiring [
 
-	aWiring isString ifTrue: [ SPXError signal: 'To read stdin from a file, use stdinFrom:' ].
+	aWiring isString ifTrue: [ SPXError signal: 'To read stdin from a file, use stdinFrom:, and to give a text, input:' ].
 	stdinWiring := aWiring.
 	input := nil
 ]
