@@ -128,3 +128,14 @@ SPXRunningCommandTest >> testRunWithTimeoutDoesNotWaitLongerForAnOutputThatOutla
 	self assert: outcome stdout equals: 'so far' asByteArray.
 	self assert: backend lastChild stopRequests isEmpty
 ]
+
+{ #category : 'tests' }
+SPXRunningCommandTest >> testANumberIsRefusedAsATimeoutBeforeAnythingIsStarted [
+
+	self
+		should: [ self command runWithTimeout: 5 in: spawner ]
+		raise: SPXError
+		whoseDescriptionIncludes: '5 seconds'
+		description: 'the error says what to write'.
+	self assert: backend hasNoChildren
+]

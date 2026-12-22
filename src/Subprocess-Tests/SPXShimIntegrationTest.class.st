@@ -407,3 +407,12 @@ SPXShimIntegrationTest >> testAMissingProgramIsStillBlamedWhenTheWorkingDirector
 			self assert: (error messageText beginsWith: '/no/such/program: ').
 			self deny: (error messageText includesSubstring: 'working directory') ]
 ]
+
+{ #category : 'tests' }
+SPXShimIntegrationTest >> testFileReferencesReachTheChildAsPaths [
+
+	| result directory |
+	directory := FileLocator temp asFileReference.
+	result := (SPXCommand program: self helperPath asFileReference arguments: { 'args'. directory }) runIn: spawner.
+	self assert: result stdoutString equals: '[' , directory fullName , ']'
+]

@@ -305,3 +305,77 @@ SPXCommandTest >> testAnExistingWorkingDirectoryOrNoneHasNoErrorMessage [
 	self assert: (SPXCommand program: 'git') workingDirectoryErrorMessage isNil.
 	self assert: ((SPXCommand program: 'git') workingDirectory: FileLocator temp) workingDirectoryErrorMessage isNil
 ]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testFileReferencesCanBeArguments [
+
+	| file command |
+	file := '/data/in.txt' asFileReference.
+	command := (SPXCommand program: 'head') arguments: { '-n'. #symbol. file. FileLocator temp }.
+	self
+		assert: command arguments
+		equals: { '-n'. 'symbol'. file fullName. FileLocator temp fullName }
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testTheProgramCanBeAFileReference [
+
+	| file |
+	file := '/usr/bin/git' asFileReference.
+	self assert: (SPXCommand program: file) program equals: file fullName.
+	self assert: (SPXCommand commandFor: { file. 'status' }) argumentVector equals: { file fullName. 'status' }.
+	self assert: (SPXCommand commandFor: file) argumentVector equals: { file fullName }
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAnEnvironmentVariableCanBeAFileReference [
+
+	| file command |
+	file := '/data' asFileReference.
+	command := (SPXCommand program: 'tool')
+		           withoutInheritedEnvironment;
+		           environmentAt: 'DATA' put: file;
+		           yourself.
+	self
+		assert: (command environmentFrom: Dictionary new) asArray
+		equals: { 'DATA=' , file fullName }
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAValueThatIsNeitherAStringNorAFileReferenceFailsWhereItIsGiven [
+
+	| command |
+	command := SPXCommand program: 'git'.
+	self should: [ command arguments: { 'status'. nil } ] raise: MessageNotUnderstood.
+	self should: [ command arguments: #( '-n' 5 ) ] raise: MessageNotUnderstood.
+	self should: [ command environmentAt: 'PORT' put: 8080 ] raise: MessageNotUnderstood.
+	self should: [ SPXCommand program: nil ] raise: MessageNotUnderstood
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAStringIsNotTakenForTheCollectionOfArguments [
+
+	self assertRefused: [ (SPXCommand program: 'echo') arguments: 'hello' ] saying: '#(''hello'')'
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAnEmptyProgramIsRefused [
+
+	self should: [ SPXCommand program: '' ] raise: SPXError
+]
+
+{ #category : 'tests - given values' }
+SPXCommandTest >> testAStringIsRefusedAsAStreamWiringWithWhatToSend [
+
+	| command |
+	command := SPXCommand program: 'cat'.
+	self assertRefused: [ command stdin: 'in.txt' ] saying: 'stdinFrom:'.
+	self assertRefused: [ command stdout: 'out.txt' ] saying: 'stdoutTo:'.
+	self assertRefused: [ command stderr: 'err.txt' ] saying: 'stderrTo:'
+]
+
+{ #category : 'private' }
+SPXCommandTest >> assertRefused: aBlock saying: aString [
+
+	self should: aBlock raise: SPXError whoseDescriptionIncludes: aString description: 'the error says what to write'
+]

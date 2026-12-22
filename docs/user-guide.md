@@ -108,9 +108,9 @@ command
 
 | Message | Effect |
 |---|---|
-| `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe |
+| `arguments: #('a' 'b')` | the arguments, each passed as is — no quoting needed, spaces are safe; file references can be given too |
 | `workingDirectory: aPathOrFileReference` | where the child runs; default: where the image runs. It must exist, or the spawn signals `SPXSpawnFailed` naming it |
-| `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable |
+| `environmentAt: 'NAME' put: 'value'` | add or replace one environment variable; its value can be a file reference too |
 | `withoutEnvironmentVariable: 'NAME'` | leave out one environment variable of the image |
 | `withoutInheritedEnvironment` | start from an empty environment instead of the image's |
 | `stdin:` / `stdout:` / `stderr:` | where each Stream goes, see below |
@@ -124,6 +124,14 @@ To run variants of one Command, change a `copy`: the original stays as it was.
 ```smalltalk
 lint := command copy arguments: #( 'run' 'lint' ); yourself.
 test := command copy arguments: #( 'test' ); yourself.
+```
+
+**Strings and file references.** The program, the arguments and the values of environment variables can
+be either. A file reference is passed as its absolute path. Anything else, such as `nil` or a number,
+is an error where it is given: write `'5'`, not `5`.
+
+```smalltalk
+SPXCommand run: { 'head'. '-n'. '5'. FileLocator home / 'notes.txt' }.
 ```
 
 **The program.** A name without a directory (`'git'`) is searched in `PATH`. A relative path

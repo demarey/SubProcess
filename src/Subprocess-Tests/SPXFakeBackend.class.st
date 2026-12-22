@@ -46,6 +46,12 @@ SPXFakeBackend >> forget: aFakeChild [
 	aFakeChild beForgotten
 ]
 
+{ #category : 'testing' }
+SPXFakeBackend >> hasNoChildren [
+
+	^ children isEmpty
+]
+
 { #category : 'initialization' }
 SPXFakeBackend >> initialize [
 

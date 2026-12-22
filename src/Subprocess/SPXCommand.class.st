@@ -33,9 +33,9 @@ Class {
 }
 
 { #category : 'instance creation' }
-SPXCommand class >> program: aString [
+SPXCommand class >> program: aStringOrFileReference [
 
-	^ self new setProgram: aString
+	^ self new setProgram: aStringOrFileReference
 ]
 
 { #category : 'instance creation' }
@@ -66,16 +66,18 @@ SPXCommand >> arguments [
 ]
 
 { #category : 'configuring' }
-SPXCommand >> arguments: aCollectionOfStrings [
-	"A copy of my own: the caller who gave them cannot change me through them"
+SPXCommand >> arguments: aCollection [
+	"Strings and file references. A copy of my own: the caller who gave them cannot change me through them."
 
-	arguments := aCollectionOfStrings asArray copy
+	aCollection isString ifTrue: [
+		SPXError signal: 'arguments: takes a collection, such as #(''hello''), not ' , aCollection printString ].
+	arguments := aCollection asArray collect: [ :each | self textOf: each ]
 ]
 
 { #category : 'configuring' }
 SPXCommand >> environmentAt: aName put: aValue [
 
-	environmentOverrides at: aName put: aValue
+	environmentOverrides at: aName put: (self textOf: aValue)
 ]
 
 { #category : 'accessing' }
@@ -198,6 +200,8 @@ SPXCommand >> runWithTimeout: aDuration [
 SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 
 	| child |
+	aDuration isNumber ifTrue: [
+		SPXError signal: 'A timeout is a duration, such as 5 seconds, not ' , aDuration printString ].
 	child := self spawnWithoutInputIn: aSpawner.
 	^ (child resultWithin: aDuration) ifNil: [
 		  child kill.
@@ -209,9 +213,10 @@ SPXCommand >> runWithTimeout: aDuration in: aSpawner [
 ]
 
 { #category : 'initialization' }
-SPXCommand >> setProgram: aString [
+SPXCommand >> setProgram: aStringOrFileReference [
 
-	program := aString
+	program := self textOf: aStringOrFileReference.
+	program ifEmpty: [ SPXError signal: 'No program given' ]
 ]
 
 { #category : 'configuring' }
@@ -252,6 +257,7 @@ SPXCommand >> spawnWithoutInputIn: aSpawner [
 { #category : 'configuring' }
 SPXCommand >> stderr: aWiring [
 
+	aWiring isString ifTrue: [ SPXError signal: 'To write stderr to a file, use stderrTo:' ].
 	stderrWiring := aWiring
 ]
 
@@ -271,6 +277,7 @@ SPXCommand >> stderrWiring [
 { #category : 'configuring' }
 SPXCommand >> stdin: aWiring [
 
+	aWiring isString ifTrue: [ SPXError signal: 'To read stdin from a file, use stdinFrom:' ].
 	stdinWiring := aWiring
 ]
 
@@ -290,6 +297,7 @@ SPXCommand >> stdinWiring [
 { #category : 'configuring' }
 SPXCommand >> stdout: aWiring [
 
+	aWiring isString ifTrue: [ SPXError signal: 'To write stdout to a file, use stdoutTo:' ].
 	stdoutWiring := aWiring
 ]
 
@@ -321,6 +329,15 @@ SPXCommand >> removedEnvironmentVariables [
 	"The names of the variables of the image I leave out. A copy: changing it does not change me."
 
 	^ removedEnvironmentVariables copy
+]
+
+{ #category : 'private' }
+SPXCommand >> textOf: aStringOrFileReference [
+	"What the Child Process receives. The path of a file is absolute: the Child Process may run in another directory than the image."
+
+	^ aStringOrFileReference isString
+		  ifTrue: [ aStringOrFileReference asString ]
+		  ifFalse: [ aStringOrFileReference asFileReference fullName ]
 ]
 
 { #category : 'configuring' }
@@ -362,9 +379,9 @@ SPXCommand >> workingDirectoryErrorMessage [
 ]
 
 { #category : 'instance creation' }
-SPXCommand class >> program: aString arguments: aCollectionOfStrings [
+SPXCommand class >> program: aStringOrFileReference arguments: aCollection [
 
-	^ (self program: aString) arguments: aCollectionOfStrings
+	^ (self program: aStringOrFileReference) arguments: aCollection
 ]
 
 { #category : 'running' }
@@ -400,10 +417,10 @@ SPXCommand class >> spawn: aProgramAndArguments [
 SPXCommand class >> commandFor: aProgramAndArguments [
 
 	| all |
-	all := aProgramAndArguments isString
+	all := (aProgramAndArguments isString or: [ aProgramAndArguments isCollection not ])
 		       ifTrue: [ { aProgramAndArguments } ]
 		       ifFalse: [ aProgramAndArguments asArray ].
-	(all isEmpty or: [ all first isEmpty ]) ifTrue: [ SPXError signal: 'No program given' ].
+	all ifEmpty: [ SPXError signal: 'No program given' ].
 	^ self program: all first arguments: all allButFirst
 ]
 
